@@ -11,6 +11,7 @@ import { getProduct } from "@/lib/sample-data";
 import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { OwnerMetrics } from "@/components/owner-metrics";
 
 const NEXT_ACTION: Partial<Record<OrderStatus, string>> = {
   "Pending acceptance": "Accept",
@@ -52,6 +53,8 @@ export default function OwnerPage() {
           ))}
         </div>
       </div>
+
+      <OwnerMetrics orders={orders} />
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-subtle">

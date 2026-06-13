@@ -64,6 +64,12 @@ Built without needing your keys (still fully clickable on mock data):
   trusts a client-sent discount). Real Stripe path applies it via a one-time
   coupon; mock path reflects it directly.
 
+## ✅ Phase 2 (cont.) — Ops metrics (done, autonomous)
+
+- **Ops metrics** on `/owner`: order count, pending-acceptance count, total value,
+  average order value, and a pipeline-distribution bar — computed live from the
+  order set. Addresses the "robust metrics/reporting" feature.
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

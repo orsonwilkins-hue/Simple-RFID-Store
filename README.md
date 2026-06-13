@@ -4,9 +4,8 @@ A standalone, portable customer storefront + account portal for Simple RFID. Thi
 is the **Phase 1 clickable prototype**: real screens, a real Stripe **test-mode**
 checkout, and sample data — no live QuickBooks / Shippo / SimpleRFID yet.
 
-> **This is a self-contained project.** It has its own `package.json`, Dockerfile,
-> and config. To move it into its own GitHub repository, just copy this `storefront/`
-> folder into a fresh repo — nothing here depends on the quote-tool code around it.
+> **This is a self-contained project** with its own `package.json`, Dockerfile,
+> and config — portable to any host (Vercel, AWS, GCP, self-hosted).
 
 ## What you can click through
 
@@ -33,22 +32,47 @@ checkout, and sample data — no live QuickBooks / Shippo / SimpleRFID yet.
 ## Run it locally
 
 ```bash
-cd storefront
 npm install
-cp .env.example .env.local   # optional: add Stripe TEST keys
+cp .env.example .env.local   # optional: add a Stripe TEST key
 npm run dev                  # http://localhost:3000
 ```
 
 ### Use a real Stripe test checkout (optional)
 
-Add your Stripe **test** keys to `.env.local`:
+Checkout uses Stripe **hosted Checkout**, so only the server-side secret key is
+needed — there's no publishable key and no card data ever touches our server.
+
+Get a test key from <https://dashboard.stripe.com/test/apikeys> (starts
+`sk_test_`) and add it to `.env.local`:
 
 ```
 STRIPE_SECRET_KEY="sk_test_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
 ```
 
-Leave them blank to use the built-in mock checkout.
+Leave it blank to use the built-in mock checkout. Pay with test card
+`4242 4242 4242 4242`, any future expiry, any CVC.
+
+## Deploy to Vercel
+
+The repo includes `vercel.json` (Next.js preset) and a `.env.example`. No code
+changes are needed to deploy.
+
+1. In Vercel, **Add New → Project** and import the
+   `orsonwilkins-hue/simple-rfid-store` repo.
+2. Framework preset auto-detects **Next.js**; keep the defaults.
+3. Under **Environment Variables**, add `STRIPE_SECRET_KEY` = your `sk_test_…`
+   key (Production + Preview). Everything else is optional — unset means mock.
+4. **Deploy.** The Stripe success/cancel redirects auto-detect the deployment
+   domain, so no `NEXT_PUBLIC_BASE_URL` is required (set it only for a custom
+   domain).
+
+To place a real test order: open the deployed URL → add to cart → checkout →
+pay with `4242 4242 4242 4242`. The order lands in **My Account** and the
+**`/owner`** ops queue.
+
+> Webhook (optional, Phase 3): point a Stripe webhook at
+> `https://<your-domain>/api/webhooks/stripe` and set `STRIPE_WEBHOOK_SECRET`
+> to the signing secret. Without it, the endpoint safely no-ops.
 
 ## Security & portability notes
 

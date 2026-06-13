@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { serverConfig } from "@/lib/config";
 import { getPaymentProvider } from "@/lib/providers";
 import { getProduct } from "@/lib/sample-data";
 import { validatePromo } from "@/lib/promo";
@@ -17,6 +16,32 @@ interface CheckoutBody {
 const CARD_SURCHARGE_RATE = 0.03;
 const FALLBACK_SHIPPING_CENTS = 1250;
 const MAX_SHIPPING_CENTS = 50000; // sanity clamp on client-supplied rate
+
+/**
+ * Resolve the public base URL for Stripe success/cancel redirects.
+ *
+ * Order of preference:
+ *   1. NEXT_PUBLIC_BASE_URL — explicit override (custom domain / local dev).
+ *   2. The incoming request's own origin (works on any Vercel preview/prod
+ *      domain with zero config; respects the proxy's forwarded proto/host).
+ *   3. VERCEL_URL — Vercel injects this for every deployment.
+ *   4. localhost fallback.
+ */
+function resolveBaseUrl(req: Request): string {
+  const explicit = process.env.NEXT_PUBLIC_BASE_URL;
+  if (explicit) return explicit.replace(/\/$/, "");
+
+  const forwardedHost = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (forwardedHost) {
+    const proto =
+      req.headers.get("x-forwarded-proto") ??
+      (forwardedHost.startsWith("localhost") ? "http" : "https");
+    return `${proto}://${forwardedHost}`;
+  }
+
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
+}
 
 export async function POST(req: Request) {
   let body: CheckoutBody;
@@ -73,7 +98,7 @@ export async function POST(req: Request) {
   // Re-validate any promo code on the server (never trust a client-sent discount).
   const promo = validatePromo(body.promoCode ?? "", subtotalCents);
 
-  const baseUrl = serverConfig.app.baseUrl;
+  const baseUrl = resolveBaseUrl(req);
 
   try {
     const provider = getPaymentProvider();

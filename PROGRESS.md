@@ -70,6 +70,34 @@ Built without needing your keys (still fully clickable on mock data):
   average order value, and a pipeline-distribution bar — computed live from the
   order set. Addresses the "robust metrics/reporting" feature.
 
+## ✅ Phase 2 (cont.) — Vercel deploy prep + Stripe test wiring (done, autonomous)
+
+Made the app deploy cleanly to Vercel and place real Stripe **test** orders with
+just one env var:
+
+- **Self-detecting redirect URLs**: checkout's Stripe success/cancel URLs now
+  derive the live domain from the request (NEXT_PUBLIC_BASE_URL override →
+  request origin → VERCEL_URL → localhost), so the hosted Checkout redirect works
+  on any Vercel preview/prod domain with **zero config**. (Previously fell back to
+  `localhost`, which would have broken the redirect in production.)
+- **`.env.example`** added documenting every var; all optional (none set = full
+  mock mode). Setting `STRIPE_SECRET_KEY` (sk_test_…) flips checkout to real
+  Stripe TEST mode. Confirmed only the **secret key** is needed — we use hosted
+  Checkout, so no publishable key and no card data on our server.
+- **README**: added a step-by-step **Deploy to Vercel** section; corrected the
+  Stripe section (dropped the unused publishable key) and stale `cd storefront`
+  paths.
+- Verified `npm run typecheck` and `npm run build` both pass clean.
+
+**Still needs YOU (the two things I can't do from here):**
+1. **Connect the repo to Vercel** — Add New → Project → import
+   `orsonwilkins-hue/simple-rfid-store` (this container has no Vercel
+   token/network, so I can't `vercel deploy` from here). *Or* hand me a
+   `VERCEL_TOKEN` and I'll deploy via CLI.
+2. **Stripe test secret key** — from <https://dashboard.stripe.com/test/apikeys>,
+   set `STRIPE_SECRET_KEY` in Vercel's env vars. Then a `4242…` test card places
+   a real test order end-to-end.
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

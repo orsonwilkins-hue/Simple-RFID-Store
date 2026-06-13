@@ -56,6 +56,14 @@ Built without needing your keys (still fully clickable on mock data):
   recommendation) that suggests products and adds them to cart; routes big
   hardware needs to a "request a quote" CTA. Linked from the home hero.
 
+## ✅ Phase 2 (cont.) — promo / discount engine (done, autonomous)
+
+- **Promo codes at checkout**: server-validated discount engine (`lib/promo.ts` +
+  `/api/promo`). Try `SAVE10`, `WELCOME15`, or `TAKE25`. Discount shows in the
+  summary and reduces the total. Validated server-side at checkout too (never
+  trusts a client-sent discount). Real Stripe path applies it via a one-time
+  coupon; mock path reflects it directly.
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

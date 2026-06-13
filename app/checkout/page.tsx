@@ -62,12 +62,42 @@ export default function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length]);
 
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<{
+    valid: boolean;
+    label?: string;
+    discountCents: number;
+    message?: string;
+  } | null>(null);
+  const [promoLoading, setPromoLoading] = useState(false);
+
   const shippingCents = rates[rateIdx]?.amountCents ?? 0;
-  const surchargeCents = useMemo(
-    () => (method === "card" ? Math.round(subtotalCents * CARD_SURCHARGE_RATE) : 0),
-    [method, subtotalCents],
-  );
-  const totalCents = subtotalCents + shippingCents + surchargeCents;
+  const discountCents = promo?.valid ? promo.discountCents : 0;
+  const { surchargeCents, totalCents } = useMemo(() => {
+    const discountedSubtotal = Math.max(0, subtotalCents - discountCents);
+    const surcharge =
+      method === "card" ? Math.round(discountedSubtotal * CARD_SURCHARGE_RATE) : 0;
+    return {
+      surchargeCents: surcharge,
+      totalCents: discountedSubtotal + shippingCents + surcharge,
+    };
+  }, [subtotalCents, discountCents, method, shippingCents]);
+
+  async function applyPromo() {
+    setPromoLoading(true);
+    try {
+      const res = await fetch("/api/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: promoInput, subtotalCents }),
+      });
+      setPromo(await res.json());
+    } catch {
+      setPromo({ valid: false, discountCents: 0, message: "Could not validate" });
+    } finally {
+      setPromoLoading(false);
+    }
+  }
 
   if (items.length === 0) {
     return (
@@ -87,7 +117,12 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, method, shippingCents }),
+        body: JSON.stringify({
+          items,
+          method,
+          shippingCents,
+          promoCode: promo?.valid ? promoInput : undefined,
+        }),
       });
       const data = await res.json();
       if (data.url) {
@@ -225,11 +260,48 @@ export default function CheckoutPage() {
               );
             })}
           </ul>
+
+          {/* Promo code */}
+          <div className="mt-4 flex gap-2">
+            <input
+              value={promoInput}
+              onChange={(e) => setPromoInput(e.target.value)}
+              placeholder="Promo code"
+              className="h-9 flex-1 rounded-lg border border-slate-300 px-3 text-sm uppercase outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={applyPromo}
+              disabled={promoLoading || !promoInput.trim()}
+            >
+              Apply
+            </Button>
+          </div>
+          {promo && (
+            <p
+              className={cn(
+                "mt-1 text-xs",
+                promo.valid ? "text-emerald-700" : "text-red-600",
+              )}
+            >
+              {promo.valid ? `${promo.label} applied` : promo.message}
+            </p>
+          )}
+
           <dl className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm">
             <div className="flex justify-between">
               <dt className="text-ink-muted">Subtotal</dt>
               <dd className="text-ink">{formatMoney(subtotalCents)}</dd>
             </div>
+            {discountCents > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-emerald-700">
+                  Discount{promo?.label ? ` (${promo.label})` : ""}
+                </dt>
+                <dd className="text-emerald-700">−{formatMoney(discountCents)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-ink-muted">Shipping</dt>
               <dd className="text-ink">

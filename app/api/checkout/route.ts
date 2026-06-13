@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { serverConfig } from "@/lib/config";
 import { getPaymentProvider } from "@/lib/providers";
 import { getProduct } from "@/lib/sample-data";
+import { validatePromo } from "@/lib/promo";
 import type { PaymentMethod } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
@@ -10,6 +11,7 @@ interface CheckoutBody {
   items: { productId: string; qty: number }[];
   method: PaymentMethod;
   shippingCents?: number;
+  promoCode?: string;
 }
 
 const CARD_SURCHARGE_RATE = 0.03;
@@ -68,6 +70,9 @@ export async function POST(req: Request) {
     });
   }
 
+  // Re-validate any promo code on the server (never trust a client-sent discount).
+  const promo = validatePromo(body.promoCode ?? "", subtotalCents);
+
   const baseUrl = serverConfig.app.baseUrl;
 
   try {
@@ -75,6 +80,8 @@ export async function POST(req: Request) {
     const result = await provider.createCheckout({
       lines,
       method,
+      discountCents: promo.valid ? promo.discountCents : 0,
+      discountLabel: promo.label,
       successUrl: `${baseUrl}/order/success`,
       cancelUrl: `${baseUrl}/checkout`,
       metadata: { selected_method: method },

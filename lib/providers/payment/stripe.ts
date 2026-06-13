@@ -16,6 +16,19 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   async createCheckout(input: CreateCheckoutInput): Promise<CheckoutResult> {
+    // Apply an order-level discount as a one-time Stripe coupon (the correct way;
+    // Stripe disallows negative line items).
+    let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+    if (input.discountCents && input.discountCents > 0) {
+      const coupon = await this.stripe.coupons.create({
+        amount_off: input.discountCents,
+        currency: "usd",
+        duration: "once",
+        name: input.discountLabel ?? "Discount",
+      });
+      discounts = [{ coupon: coupon.id }];
+    }
+
     const session = await this.stripe.checkout.sessions.create({
       mode: "payment",
       // Prototype uses card (works with Stripe test cards). The chosen method is
@@ -29,6 +42,7 @@ export class StripePaymentProvider implements PaymentProvider {
           product_data: { name: l.name },
         },
       })),
+      discounts,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
       metadata: input.metadata,

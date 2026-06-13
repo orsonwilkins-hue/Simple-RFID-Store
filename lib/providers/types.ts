@@ -26,6 +26,9 @@ export interface CreateCheckoutInput {
   method: PaymentMethod;
   successUrl: string;
   cancelUrl: string;
+  /** Optional order-level discount (validated server-side before reaching here). */
+  discountCents?: number;
+  discountLabel?: string;
   metadata?: Record<string, string>;
 }
 

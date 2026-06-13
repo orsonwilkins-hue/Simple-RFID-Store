@@ -23,6 +23,7 @@ import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
+import { useOrders } from "@/lib/orders";
 
 type Tab = "orders" | "subscriptions" | "invoices" | "team";
 
@@ -76,6 +77,7 @@ export default function AccountPage() {
 function OrdersTab() {
   const { add } = useCart();
   const router = useRouter();
+  const placed = useOrders().filter((o) => o.source === "store");
 
   function reorder(orderId: string) {
     const order = PAST_ORDERS.find((o) => o.id === orderId);
@@ -86,6 +88,27 @@ function OrdersTab() {
 
   return (
     <div className="space-y-4">
+      {placed.length > 0 && (
+        <div className="rounded-xl border border-brand-200 bg-brand-50 p-4">
+          <h3 className="mb-2 text-sm font-semibold text-brand-800">
+            Recent orders (this session)
+          </h3>
+          <ul className="space-y-2">
+            {placed.map((o) => (
+              <li
+                key={o.id}
+                className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm"
+              >
+                <span className="font-medium text-ink">{o.id}</span>
+                <span className="text-ink-muted">{formatMoney(o.totalCents)}</span>
+                <Badge tone={o.status === "Fulfilled" ? "green" : "amber"}>
+                  {o.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {PAST_ORDERS.map((order) => (
         <div
           key={order.id}

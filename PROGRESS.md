@@ -1,0 +1,56 @@
+# Build progress
+
+A running log of what's built and the decisions made autonomously (so you can
+review them when you're back). See `PLAN.md` for the full approved plan.
+
+## ✅ Phase 1 — Clickable prototype (done)
+
+- Reorder-first home, shop (search + filters), product detail, cart, checkout.
+- Stripe **test-mode** checkout with a **mock fallback** when no keys are set.
+- Account portal: orders, subscriptions (auto-renew toggle, self-cancel
+  consumables, call-to-cancel software), invoices, team/roles.
+- Security: secrets server-only (`lib/config.ts`); no card data on our server.
+- Portable: Dockerfile, 12-factor env, pinned Next 14.2.35.
+
+## ✅ Phase 1.5 — Architecture + order flow (done, autonomous)
+
+Built without needing your keys (still fully clickable on mock data):
+
+- **Provider layer** (`lib/providers/`): `PaymentProvider` interface with a real
+  `StripePaymentProvider` and a `MockPaymentProvider`, selected by
+  `getPaymentProvider()` based on whether a Stripe key is present. Checkout route
+  refactored to go through it. `ShippingProvider` interface stubbed for Phase 2.
+  → This is the "no lock-in / swappable providers" requirement, made concrete.
+- **Order flow** (`lib/orders.ts`): placing an order now creates an order record
+  that appears in **My Account → Recent orders** AND in a new **Ops preview**
+  queue (`/owner`) — so the unified-fulfillment idea is visible end-to-end.
+- **Ops preview** (`/owner`): order queue with the full pipeline (Pending
+  acceptance → Accepted → Picked → Packed → Label created → Fulfilled), advanceable
+  step-by-step, generating a fake tracking number at the label step.
+
+## Decisions I made on my own (please sanity-check)
+
+1. **Order persistence is browser localStorage for now.** No database is wired
+   yet (needs your Postgres). This keeps the prototype runnable with zero setup.
+   Localized behind `lib/orders.ts`, so swapping to Prisma/Postgres is contained.
+2. **Built an Ops "preview" queue rather than touching your Base44 dashboard.**
+   The plan says *reuse* the existing fulfillment dashboard — I can't reach it
+   from here, so `/owner` is a clearly-labeled stand-in showing what the unified
+   queue looks like. The real integration pushes orders into your dashboard.
+3. **ACH/wire are recorded but charged as card in checkout.** Stripe test cards
+   are the reliable path for a prototype; real ACH/wire wiring is Phase 3.
+
+## ⛔ Needs YOU before going further (can't be faked)
+
+- **Keys** to flip mock → live test: Stripe (test), Shippo, QuickBooks sandbox,
+  SimpleRFID, GoHighLevel. Everything already reads them from env vars.
+- **Postgres URL** for real persistence; **brand assets + refero references** for
+  visual polish; **access/decisions** to connect the real Base44 fulfillment
+  dashboard; **a new GitHub repo** to host this (this session is locked to the
+  quote-tool repo).
+
+## Tracked follow-ups
+
+- Upgrade to **Next.js 16** to clear remaining npm advisories (breaking; deliberate).
+- Replace localStorage order store with **Prisma + Postgres** (`OrderRepository`).
+- Wire **live Shippo** rates/labels (`ShippingProvider` Shippo impl).

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Landmark, CreditCard, Building2, Loader2 } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
 import { getProduct, SAMPLE_USER } from "@/lib/sample-data";
+import { addOrder } from "@/lib/orders";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -54,15 +55,17 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items,
-          method,
-          shippingCents: FLAT_SHIPPING_CENTS,
-          surchargeCents,
-        }),
+        body: JSON.stringify({ items, method }),
       });
       const data = await res.json();
       if (data.url) {
+        // Record the order locally so it shows up in My Account + the Ops queue.
+        addOrder({
+          lines: items.map((i) => ({ productId: i.productId, qty: i.qty })),
+          totalCents,
+          method,
+          company: SAMPLE_USER.company,
+        });
         // Real Stripe test-mode checkout OR mock success URL.
         if (data.mock) clear();
         window.location.href = data.url;

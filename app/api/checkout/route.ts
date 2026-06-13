@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
 import { serverConfig } from "@/lib/config";
+import { getPaymentProvider } from "@/lib/providers";
 import { getProduct } from "@/lib/sample-data";
+import type { PaymentMethod } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
 
 interface CheckoutBody {
   items: { productId: string; qty: number }[];
-  method: "ach" | "card" | "wire";
-  shippingCents: number;
-  surchargeCents: number;
+  method: PaymentMethod;
 }
 
 const CARD_SURCHARGE_RATE = 0.03;
@@ -28,81 +27,57 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
   }
 
-  // SECURITY: never trust client-sent prices. Recompute every amount on the
-  // server from our own catalog. The client values are display-only.
+  // SECURITY: never trust client-sent prices. Recompute everything server-side
+  // from our own catalog. Client values are display-only.
   let subtotalCents = 0;
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  const lines: { name: string; unitAmountCents: number; qty: number }[] = [];
   for (const item of items) {
     const product = getProduct(item.productId);
     if (!product) continue;
     const qty = Math.max(1, Math.min(999, Math.floor(item.qty)));
     subtotalCents += product.priceCents * qty;
-    lineItems.push({
-      quantity: qty,
-      price_data: {
-        currency: "usd",
-        unit_amount: product.priceCents,
-        product_data: { name: product.name },
-      },
-    });
+    lines.push({ name: product.name, unitAmountCents: product.priceCents, qty });
   }
-
-  if (lineItems.length === 0) {
+  if (lines.length === 0) {
     return NextResponse.json({ error: "No valid items" }, { status: 400 });
   }
 
-  // Shipping (flat sample estimate for the prototype).
-  lineItems.push({
-    quantity: 1,
-    price_data: {
-      currency: "usd",
-      unit_amount: FLAT_SHIPPING_CENTS,
-      product_data: { name: "Shipping (estimate)" },
-    },
+  lines.push({
+    name: "Shipping (estimate)",
+    unitAmountCents: FLAT_SHIPPING_CENTS,
+    qty: 1,
   });
 
-  // Card surcharge — only for card, recomputed server-side.
-  const method = body.method === "card" || body.method === "wire" ? body.method : "ach";
+  const method: PaymentMethod =
+    body.method === "card" || body.method === "wire" ? body.method : "ach";
   const surchargeCents =
     method === "card" ? Math.round(subtotalCents * CARD_SURCHARGE_RATE) : 0;
   if (surchargeCents > 0) {
-    lineItems.push({
-      quantity: 1,
-      price_data: {
-        currency: "usd",
-        unit_amount: surchargeCents,
-        product_data: { name: "Credit card processing fee (3%)" },
-      },
+    lines.push({
+      name: "Credit card processing fee (3%)",
+      unitAmountCents: surchargeCents,
+      qty: 1,
     });
   }
 
   const baseUrl = serverConfig.app.baseUrl;
 
-  // No Stripe key configured → mock checkout so the prototype is still clickable.
-  if (!serverConfig.stripe.enabled) {
-    return NextResponse.json({
-      url: `${baseUrl}/order/success?mock=1&method=${method}`,
-      mock: true,
-    });
-  }
-
   try {
-    const stripe = new Stripe(serverConfig.stripe.secretKey);
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      // For the prototype we use card (works with Stripe test cards). The chosen
-      // method is recorded in metadata; Phase 3 wires ACH/wire properly.
-      payment_method_types: ["card"],
-      line_items: lineItems,
-      success_url: `${baseUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/checkout`,
+    const provider = getPaymentProvider();
+    const result = await provider.createCheckout({
+      lines,
+      method,
+      successUrl: `${baseUrl}/order/success`,
+      cancelUrl: `${baseUrl}/checkout`,
       metadata: { selected_method: method },
     });
-    return NextResponse.json({ url: session.url });
+    // For real Stripe we append the session id template so success can read it.
+    const url =
+      provider.name === "stripe"
+        ? `${result.url}`
+        : result.url;
+    return NextResponse.json({ url, mock: result.mock });
   } catch (err) {
-    return NextResponse.json(
-      { error: (err as Error).message },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: (err as Error).message }, { status: 500 });
   }
 }

@@ -8,6 +8,7 @@ const NAV = [
   { href: "/", label: "Reorder" },
   { href: "/products", label: "Shop" },
   { href: "/account", label: "My Account" },
+  { href: "/owner", label: "Ops" },
 ];
 
 export function SiteHeader() {

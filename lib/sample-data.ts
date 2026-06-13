@@ -229,3 +229,53 @@ export const SAAS_PLAN = {
   priceCents: 19900,
   interval: "monthly" as const,
 };
+
+/* ── Smart reorder: sample media-consumption data ──────────────────────────
+ * Stands in for real print/consumption telemetry from SimpleRFID. Drives the
+ * "running low" suggestions and consumption bars in the portal. */
+export interface Consumption {
+  productId: string;
+  percentRemaining: number; // 0–100
+  daysLeft: number;
+}
+
+export const SAMPLE_CONSUMPTION: Consumption[] = [
+  { productId: "lbl-2x1-rfid", percentRemaining: 14, daysLeft: 6 },
+  { productId: "rbn-wax-resin", percentRemaining: 22, daysLeft: 9 },
+  { productId: "lbl-4x2-rfid", percentRemaining: 68, daysLeft: 31 },
+];
+
+/** Consumables that are low enough to suggest reordering (most urgent first). */
+export function lowConsumables(threshold = 30): Consumption[] {
+  return SAMPLE_CONSUMPTION.filter((c) => c.percentRemaining <= threshold).sort(
+    (a, b) => a.percentRemaining - b.percentRemaining,
+  );
+}
+
+/* ── Cross-sell: simple "frequently bought together" recommendations ──────── */
+const RECOMMENDATIONS: Record<string, string[]> = {
+  "lbl-2x1-rfid": ["rbn-wax-resin", "acc-printhead"],
+  "lbl-4x2-rfid": ["rbn-resin", "rbn-wax-resin"],
+  "rbn-wax-resin": ["lbl-2x1-rfid"],
+  "hw-zd621r": ["lbl-2x1-rfid", "rbn-wax-resin", "acc-printhead"],
+  "hw-handheld": ["lbl-2x1-rfid"],
+};
+
+/** Recommend products related to the given cart item ids (excluding cart items). */
+export function recommendForCart(cartIds: string[], limit = 3): Product[] {
+  const inCart = new Set(cartIds);
+  const seen = new Set<string>();
+  const out: Product[] = [];
+  for (const id of cartIds) {
+    for (const recId of RECOMMENDATIONS[id] ?? []) {
+      if (inCart.has(recId) || seen.has(recId)) continue;
+      const product = getProduct(recId);
+      if (product) {
+        out.push(product);
+        seen.add(recId);
+      }
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}

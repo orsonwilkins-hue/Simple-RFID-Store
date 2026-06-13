@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PRODUCTS, SAMPLE_USER } from "@/lib/sample-data";
 import { QuickReorder } from "@/components/quick-reorder";
+import { RunningLow } from "@/components/running-low";
 import { ProductCard } from "@/components/product-card";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +40,8 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      <RunningLow />
 
       <QuickReorder />
 

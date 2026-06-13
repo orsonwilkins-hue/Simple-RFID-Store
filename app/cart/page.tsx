@@ -6,6 +6,7 @@ import { useCart } from "@/lib/cart-context";
 import { getProduct } from "@/lib/sample-data";
 import { formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CartUpsell } from "@/components/cart-upsell";
 
 export default function CartPage() {
   const { items, setQty, remove, subtotalCents } = useCart();
@@ -84,6 +85,7 @@ export default function CartPage() {
             );
           })}
         </div>
+        <CartUpsell />
       </div>
 
       {/* Summary */}

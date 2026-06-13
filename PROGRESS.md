@@ -40,6 +40,14 @@ Built without needing your keys (still fully clickable on mock data):
   consumable subscription (`lib/subscriptions.ts`) that shows in My Account, where
   it can be auto-renew-toggled or cancelled (consumables only; software = call us).
 
+## ✅ Phase 2 (cont.) — smart reorder + cross-sell (done, autonomous)
+
+- **Smart reorder / "Running low"**: home shows consumables that are running low
+  with consumption bars + days-left + one-click reorder (sample telemetry stands
+  in for real SimpleRFID print data).
+- **Cross-sell**: cart shows "Frequently bought together" recommendations based on
+  what's in the cart (e.g. ribbons + printhead when labels are added).
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

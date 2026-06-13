@@ -8,6 +8,7 @@ import {
   type ProductCategory,
 } from "@/lib/sample-data";
 import { ProductCard } from "@/components/product-card";
+import { Bundles } from "@/components/bundles";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | ProductCategory;
@@ -33,7 +34,9 @@ export default function ProductsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <Bundles />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-ink">Shop</h1>
         <div className="relative">

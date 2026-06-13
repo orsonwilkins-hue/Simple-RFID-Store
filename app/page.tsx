@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { PRODUCTS, SAMPLE_USER } from "@/lib/sample-data";
 import { QuickReorder } from "@/components/quick-reorder";
 import { RunningLow } from "@/components/running-low";
@@ -29,13 +29,13 @@ export default function HomePage() {
               Shop all products <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
-          <Link href="/account">
+          <Link href="/help-me-choose">
             <Button
               size="lg"
               variant="outline"
               className="border-white/40 bg-transparent text-white hover:bg-white/10"
             >
-              Manage account
+              <Sparkles className="h-4 w-4" /> Help me choose
             </Button>
           </Link>
         </div>

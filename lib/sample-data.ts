@@ -252,6 +252,50 @@ export function lowConsumables(threshold = 30): Consumption[] {
   );
 }
 
+/* ── Bundles: hardware + consumables packaged with an incentive ───────────── */
+export interface Bundle {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
+  lines: { productId: string; qty: number }[];
+  priceCents: number; // discounted bundle price
+}
+
+export const BUNDLES: Bundle[] = [
+  {
+    id: "bundle-starter",
+    name: "Storefront Starter Kit",
+    description: "Everything to start tagging: desktop printer, labels & ribbon.",
+    image: "📦",
+    lines: [
+      { productId: "hw-zd621r", qty: 1 },
+      { productId: "lbl-2x1-rfid", qty: 2 },
+      { productId: "rbn-wax-resin", qty: 2 },
+    ],
+    priceCents: 184900,
+  },
+  {
+    id: "bundle-media",
+    name: "Label + Ribbon Refill Pack",
+    description: "Stock up: 4 label rolls + 2 ribbons at a bundle price.",
+    image: "🎁",
+    lines: [
+      { productId: "lbl-2x1-rfid", qty: 4 },
+      { productId: "rbn-wax-resin", qty: 2 },
+    ],
+    priceCents: 39900,
+  },
+];
+
+/** Full (un-bundled) price of a bundle's contents. */
+export function bundleListPriceCents(bundle: Bundle): number {
+  return bundle.lines.reduce((sum, l) => {
+    const product = getProduct(l.productId);
+    return sum + (product ? product.priceCents * l.qty : 0);
+  }, 0);
+}
+
 /* ── Cross-sell: simple "frequently bought together" recommendations ──────── */
 const RECOMMENDATIONS: Record<string, string[]> = {
   "lbl-2x1-rfid": ["rbn-wax-resin", "acc-printhead"],

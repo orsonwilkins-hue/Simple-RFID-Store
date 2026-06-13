@@ -48,6 +48,14 @@ Built without needing your keys (still fully clickable on mock data):
 - **Cross-sell**: cart shows "Frequently bought together" recommendations based on
   what's in the cart (e.g. ribbons + printhead when labels are added).
 
+## ✅ Phase 2 (cont.) — bundles + guided shopping (done, autonomous)
+
+- **Bundles**: "Bundles & save" on the Shop page — hardware + consumables packaged
+  at a discount, with one-click "Add bundle" and savings shown.
+- **Help me choose** (`/help-me-choose`): a short guided flow (need → detail →
+  recommendation) that suggests products and adds them to cart; routes big
+  hardware needs to a "request a quote" CTA. Linked from the home hero.
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

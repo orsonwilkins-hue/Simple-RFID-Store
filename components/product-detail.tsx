@@ -9,12 +9,20 @@ import { formatMoney } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
+import { addConsumableSubscription } from "@/lib/subscriptions";
 
 export function ProductDetail({ product }: { product: Product }) {
   const { add } = useCart();
   const router = useRouter();
   const [qty, setQty] = useState(1);
   const [subscribe, setSubscribe] = useState(false);
+
+  function addToCart() {
+    add(product.id, qty);
+    if (subscribe && product.subscribable) {
+      addConsumableSubscription(product.id, qty);
+    }
+  }
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -91,14 +99,15 @@ export function ProductDetail({ product }: { product: Product }) {
         )}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button size="lg" onClick={() => add(product.id, qty)}>
-            <ShoppingCart className="h-4 w-4" /> Add to cart
+          <Button size="lg" onClick={addToCart}>
+            <ShoppingCart className="h-4 w-4" />{" "}
+            {subscribe ? "Subscribe & add to cart" : "Add to cart"}
           </Button>
           <Button
             size="lg"
             variant="outline"
             onClick={() => {
-              add(product.id, qty);
+              addToCart();
               router.push("/cart");
             }}
           >

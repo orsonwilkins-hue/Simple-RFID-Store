@@ -13,17 +13,20 @@ import {
 } from "lucide-react";
 import {
   PAST_ORDERS,
-  SAMPLE_SUBSCRIPTIONS,
   SAMPLE_USER,
   SAAS_PLAN,
   getProduct,
-  type Subscription,
 } from "@/lib/sample-data";
 import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
 import { useOrders } from "@/lib/orders";
+import {
+  useSubscriptions,
+  toggleAutoRenew,
+  cancelSubscription,
+} from "@/lib/subscriptions";
 
 type Tab = "orders" | "subscriptions" | "invoices" | "team";
 
@@ -155,13 +158,7 @@ function OrdersTab() {
 }
 
 function SubscriptionsTab() {
-  const [subs, setSubs] = useState<Subscription[]>(SAMPLE_SUBSCRIPTIONS);
-
-  function toggleAutoRenew(id: string) {
-    setSubs((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, autoRenew: !s.autoRenew } : s)),
-    );
-  }
+  const subs = useSubscriptions();
 
   function cancelConsumable(id: string) {
     if (
@@ -169,7 +166,7 @@ function SubscriptionsTab() {
         "Cancel this consumable subscription? Future auto-ships will stop. You can resubscribe anytime.",
       )
     ) {
-      setSubs((prev) => prev.filter((s) => s.id !== id));
+      cancelSubscription(id);
     }
   }
 
@@ -262,8 +259,8 @@ function SubscriptionsTab() {
 
 function InvoicesTab() {
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
+      <table className="w-full min-w-[28rem] text-sm">
         <thead className="bg-slate-50 text-left text-ink-muted">
           <tr>
             <th className="px-5 py-3 font-medium">Invoice</th>

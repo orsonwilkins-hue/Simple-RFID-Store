@@ -28,6 +28,18 @@ Built without needing your keys (still fully clickable on mock data):
   acceptance → Accepted → Picked → Packed → Label created → Fulfilled), advanceable
   step-by-step, generating a fake tracking number at the label step.
 
+## ✅ Phase 2 (prototype) — shipping, subscriptions, mobile (done, autonomous)
+
+- **Mobile-friendly**: added a fixed bottom tab bar for phones (Reorder / Shop /
+  Cart / Account / Ops), responsive layouts stack to one column, tables scroll.
+- **Shipping rate selection at checkout**: real selectable rate options (carrier,
+  service, ETA, price) via a `ShippingProvider` (`MockShippingProvider` now;
+  Shippo drops into the same interface when `SHIPPO_API_TOKEN` is set). New
+  `/api/shipping/rates` route; checkout total reflects the chosen rate.
+- **Working subscriptions**: the product "Subscribe" toggle now creates a real
+  consumable subscription (`lib/subscriptions.ts`) that shows in My Account, where
+  it can be auto-renew-toggled or cancelled (consumables only; software = call us).
+
 ## Decisions I made on my own (please sanity-check)
 
 1. **Order persistence is browser localStorage for now.** No database is wired

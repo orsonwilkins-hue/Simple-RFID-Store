@@ -9,10 +9,12 @@ export const runtime = "nodejs";
 interface CheckoutBody {
   items: { productId: string; qty: number }[];
   method: PaymentMethod;
+  shippingCents?: number;
 }
 
 const CARD_SURCHARGE_RATE = 0.03;
-const FLAT_SHIPPING_CENTS = 1250;
+const FALLBACK_SHIPPING_CENTS = 1250;
+const MAX_SHIPPING_CENTS = 50000; // sanity clamp on client-supplied rate
 
 export async function POST(req: Request) {
   let body: CheckoutBody;
@@ -42,9 +44,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No valid items" }, { status: 400 });
   }
 
+  // Shipping: use the customer-selected rate, clamped for safety. In Phase 2 the
+  // rate is re-fetched/verified server-side by id rather than trusting the amount.
+  const shippingCents =
+    typeof body.shippingCents === "number" && body.shippingCents >= 0
+      ? Math.min(Math.round(body.shippingCents), MAX_SHIPPING_CENTS)
+      : FALLBACK_SHIPPING_CENTS;
   lines.push({
-    name: "Shipping (estimate)",
-    unitAmountCents: FLAT_SHIPPING_CENTS,
+    name: "Shipping",
+    unitAmountCents: shippingCents,
     qty: 1,
   });
 

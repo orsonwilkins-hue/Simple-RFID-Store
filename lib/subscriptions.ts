@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SAMPLE_SUBSCRIPTIONS, type Subscription } from "./sample-data";
+
+/**
+ * Prototype subscriptions store (browser localStorage).
+ *
+ * Stands in for Stripe subscriptions + the Postgres Subscription table. Lets a
+ * "Subscribe" action on a product create a real-looking recurring item that then
+ * appears in My Account, where it can be toggled (auto-renew) or — for
+ * consumables only — cancelled. Software/location subs are call-to-cancel.
+ */
+
+const KEY = "srfid-subscriptions-v1";
+const EVENT = "srfid-subscriptions-changed";
+
+function read(): Subscription[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw) as Subscription[];
+  } catch {
+    /* ignore */
+  }
+  localStorage.setItem(KEY, JSON.stringify(SAMPLE_SUBSCRIPTIONS));
+  return SAMPLE_SUBSCRIPTIONS;
+}
+
+function write(subs: Subscription[]) {
+  localStorage.setItem(KEY, JSON.stringify(subs));
+  window.dispatchEvent(new Event(EVENT));
+}
+
+function nextMonthDate(): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export function addConsumableSubscription(productId: string, qty: number) {
+  const subs = read();
+  // If one already exists for this product, just bump the quantity.
+  const existing = subs.find(
+    (s) => s.type === "consumable" && s.productId === productId,
+  );
+  if (existing) {
+    write(
+      subs.map((s) =>
+        s.id === existing.id ? { ...s, qty: s.qty + qty, autoRenew: true } : s,
+      ),
+    );
+    return;
+  }
+  const sub: Subscription = {
+    id: "sub-" + Math.random().toString(36).slice(2, 9),
+    productId,
+    qty,
+    interval: "monthly",
+    nextBilling: nextMonthDate(),
+    type: "consumable",
+    autoRenew: true,
+  };
+  write([...subs, sub]);
+}
+
+export function toggleAutoRenew(id: string) {
+  write(read().map((s) => (s.id === id ? { ...s, autoRenew: !s.autoRenew } : s)));
+}
+
+/** Cancel — only permitted for consumable subscriptions. */
+export function cancelSubscription(id: string) {
+  write(read().filter((s) => !(s.id === id && s.type === "consumable")));
+}
+
+export function useSubscriptions() {
+  const [subs, setSubs] = useState<Subscription[]>([]);
+  useEffect(() => {
+    const refresh = () => setSubs(read());
+    refresh();
+    window.addEventListener(EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+  return subs;
+}

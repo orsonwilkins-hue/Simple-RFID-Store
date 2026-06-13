@@ -1,17 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Landmark, CreditCard, Building2, Loader2 } from "lucide-react";
+import { Landmark, CreditCard, Building2, Loader2, Truck } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
 import { getProduct, SAMPLE_USER } from "@/lib/sample-data";
 import { addOrder } from "@/lib/orders";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import type { ShippingRate } from "@/lib/providers/types";
 
 type PayMethod = "ach" | "card" | "wire";
 
-const FLAT_SHIPPING_CENTS = 1250; // sample estimate; Phase 2 uses live Shippo rates
 const CARD_SURCHARGE_RATE = 0.03;
 
 const METHODS: {
@@ -31,11 +31,43 @@ export default function CheckoutPage() {
   const [method, setMethod] = useState<PayMethod>("ach");
   const [loading, setLoading] = useState(false);
 
+  const [rates, setRates] = useState<ShippingRate[]>([]);
+  const [rateIdx, setRateIdx] = useState(0);
+  const [ratesLoading, setRatesLoading] = useState(true);
+
+  // Fetch shipping options once we know the cart contents.
+  useEffect(() => {
+    if (items.length === 0) {
+      setRatesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRatesLoading(true);
+    fetch("/api/shipping/rates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setRates(data.rates ?? []);
+        setRateIdx(0);
+      })
+      .catch(() => !cancelled && setRates([]))
+      .finally(() => !cancelled && setRatesLoading(false));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.length]);
+
+  const shippingCents = rates[rateIdx]?.amountCents ?? 0;
   const surchargeCents = useMemo(
     () => (method === "card" ? Math.round(subtotalCents * CARD_SURCHARGE_RATE) : 0),
     [method, subtotalCents],
   );
-  const totalCents = subtotalCents + FLAT_SHIPPING_CENTS + surchargeCents;
+  const totalCents = subtotalCents + shippingCents + surchargeCents;
 
   if (items.length === 0) {
     return (
@@ -55,18 +87,16 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, method }),
+        body: JSON.stringify({ items, method, shippingCents }),
       });
       const data = await res.json();
       if (data.url) {
-        // Record the order locally so it shows up in My Account + the Ops queue.
         addOrder({
           lines: items.map((i) => ({ productId: i.productId, qty: i.qty })),
           totalCents,
           method,
           company: SAMPLE_USER.company,
         });
-        // Real Stripe test-mode checkout OR mock success URL.
         if (data.mock) clear();
         window.location.href = data.url;
       } else {
@@ -83,7 +113,7 @@ export default function CheckoutPage() {
       <div className="space-y-6 lg:col-span-2">
         <h1 className="text-2xl font-bold text-ink">Checkout</h1>
 
-        {/* Shipping */}
+        {/* Shipping address */}
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="mb-3 font-semibold text-ink">Ship to</h2>
           <div className="text-sm text-ink-muted">
@@ -92,10 +122,49 @@ export default function CheckoutPage() {
             <p>1842 Market Street, Suite 200</p>
             <p>Denver, CO 80202</p>
           </div>
-          <p className="mt-3 text-xs text-ink-subtle">
-            Live shipping rates (Shippo) arrive in Phase 2 — using a flat sample
-            estimate for now.
-          </p>
+        </section>
+
+        {/* Shipping options */}
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-3 font-semibold text-ink">Shipping method</h2>
+          {ratesLoading ? (
+            <p className="flex items-center gap-2 text-sm text-ink-muted">
+              <Loader2 className="h-4 w-4 animate-spin" /> Getting live rates…
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {rates.map((rate, i) => {
+                const active = rateIdx === i;
+                return (
+                  <button
+                    key={`${rate.carrier}-${rate.service}`}
+                    onClick={() => setRateIdx(i)}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors",
+                      active
+                        ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600"
+                        : "border-slate-200 hover:bg-slate-50",
+                    )}
+                  >
+                    <Truck className="h-5 w-5 text-brand-700" />
+                    <span className="flex-1">
+                      <span className="block text-sm font-medium text-ink">
+                        {rate.carrier} · {rate.service}
+                      </span>
+                      <span className="block text-xs text-ink-subtle">
+                        {rate.estDays
+                          ? `Est. ${rate.estDays} business day${rate.estDays > 1 ? "s" : ""}`
+                          : "Delivery estimate at fulfillment"}
+                      </span>
+                    </span>
+                    <span className="text-sm font-medium text-ink">
+                      {formatMoney(rate.amountCents)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Payment */}
@@ -162,8 +231,10 @@ export default function CheckoutPage() {
               <dd className="text-ink">{formatMoney(subtotalCents)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-ink-muted">Shipping (est.)</dt>
-              <dd className="text-ink">{formatMoney(FLAT_SHIPPING_CENTS)}</dd>
+              <dt className="text-ink-muted">Shipping</dt>
+              <dd className="text-ink">
+                {shippingCents ? formatMoney(shippingCents) : "—"}
+              </dd>
             </div>
             {surchargeCents > 0 && (
               <div className="flex justify-between">
@@ -180,7 +251,7 @@ export default function CheckoutPage() {
             size="lg"
             className="mt-5 w-full"
             onClick={pay}
-            disabled={loading}
+            disabled={loading || ratesLoading}
           >
             {loading ? (
               <>

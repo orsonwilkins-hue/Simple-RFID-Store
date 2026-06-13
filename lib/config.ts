@@ -33,6 +33,13 @@ export const serverConfig = {
       return Boolean(this.secretKey);
     },
   },
+  shipping: {
+    shippoToken: optional("SHIPPO_API_TOKEN"),
+    /** When false, the mock shipping provider is used. */
+    get enabled() {
+      return Boolean(this.shippoToken);
+    },
+  },
   app: {
     baseUrl: optional("NEXT_PUBLIC_BASE_URL") || "http://localhost:3000",
   },

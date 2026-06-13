@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart-context";
 import { SiteHeader } from "@/components/site-header";
+import { MobileNav } from "@/components/mobile-nav";
 import { PrototypeBanner } from "@/components/prototype-banner";
 
 export const metadata: Metadata = {
@@ -24,10 +25,14 @@ export default function RootLayout({
         <CartProvider>
           <PrototypeBanner stripeEnabled={stripeEnabled} />
           <SiteHeader />
-          <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
-          <footer className="border-t border-slate-200 py-8 text-center text-sm text-ink-subtle">
+          {/* Extra bottom padding on mobile so content clears the fixed tab bar. */}
+          <main className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:pb-8">
+            {children}
+          </main>
+          <footer className="border-t border-slate-200 py-8 pb-24 text-center text-sm text-ink-subtle sm:pb-8">
             Simple RFID · Customer Storefront prototype
           </footer>
+          <MobileNav />
         </CartProvider>
       </body>
     </html>

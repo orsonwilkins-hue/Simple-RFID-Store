@@ -10,14 +10,25 @@ checkout, and sample data — no live QuickBooks / Shippo / SimpleRFID yet.
 
 ## What you can click through
 
-- **Reorder-first home** — "your usual orders" one-click reorder + popular consumables.
-- **Shop** — catalog with search + category filters, product detail pages.
-- **Cart → Checkout** — payment method choice (ACH / card +3% / wire), order summary.
+**Storefront**
+- **Reorder-first home** — "Running low" smart suggestions (consumption bars +
+  one-click reorder), "your usual orders" reorder, popular consumables, and a
+  **Help me choose** guided flow (`/help-me-choose`).
+- **Shop** — **bundles** ("Bundles & save"), catalog with search + category
+  filters, product detail pages with quantity + **Subscribe** toggle.
+- **Cart** — quantity edits + **"frequently bought together"** cross-sell.
+- **Checkout** — live **shipping-rate options**, payment choice (ACH / card +3% /
+  wire), **promo codes** (`SAVE10`, `WELCOME15`, `TAKE25`), order summary.
 - **Stripe test checkout** — with test keys set, a real Stripe Checkout session
-  (use card `4242 4242 4242 4242`, any future date/CVC). Without keys, a mock
-  success flow so it's still fully clickable.
+  (card `4242 4242 4242 4242`, any future date/CVC). Without keys, a mock success
+  flow so it's still fully clickable.
 - **My Account** — order history (+ reorder), subscriptions (auto-renew toggle;
   self-cancel consumables; "call us" for software), invoices, team/roles.
+- **Mobile-friendly** — bottom tab bar + responsive layouts.
+
+**Ops**
+- **`/owner`** — unified fulfillment-queue preview with live **metrics** and a
+  step-by-step pipeline (Pending → Accepted → Picked → Packed → Label → Fulfilled).
 
 ## Run it locally
 

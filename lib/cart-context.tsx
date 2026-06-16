@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { getProduct } from "./sample-data";
+import { useCatalog } from "./catalog-context";
 
 export interface CartItem {
   productId: string;
@@ -29,6 +29,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 const STORAGE_KEY = "srfid-cart-v1";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { getProduct } = useCatalog();
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -82,7 +83,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotalCents += product.priceCents * item.qty;
     }
     return { count, subtotalCents };
-  }, [items]);
+  }, [items, getProduct]);
 
   const value: CartContextValue = {
     items,

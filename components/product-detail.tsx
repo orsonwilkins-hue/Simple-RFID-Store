@@ -26,8 +26,17 @@ export function ProductDetail({ product }: { product: Product }) {
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
-      <div className="flex h-72 items-center justify-center rounded-2xl bg-white text-8xl shadow-card">
-        <span aria-hidden>{product.image}</span>
+      <div className="flex h-72 items-center justify-center overflow-hidden rounded-2xl bg-white text-8xl shadow-card">
+        {product.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={product.imageUrl}
+            alt={product.name}
+            className="h-full w-full object-contain p-4"
+          />
+        ) : (
+          <span aria-hidden>{product.image}</span>
+        )}
       </div>
 
       <div>

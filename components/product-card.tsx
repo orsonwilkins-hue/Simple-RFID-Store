@@ -13,8 +13,17 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-card">
       <Link href={`/products/${product.id}`} className="group">
-        <div className="mb-3 flex h-28 items-center justify-center rounded-lg bg-slate-50 text-5xl">
-          <span aria-hidden>{product.image}</span>
+        <div className="mb-3 flex h-28 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-5xl">
+          {product.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={product.imageUrl}
+              alt={product.name}
+              className="h-full w-full object-contain p-2"
+            />
+          ) : (
+            <span aria-hidden>{product.image}</span>
+          )}
         </div>
         <div className="mb-1 flex items-center gap-2">
           {product.popular && <Badge tone="brand">Popular</Badge>}

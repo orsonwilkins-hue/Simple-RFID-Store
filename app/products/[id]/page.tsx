@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getProduct, PRODUCTS } from "@/lib/sample-data";
+import { getCatalogProduct } from "@/lib/catalog";
 import { ProductDetail } from "@/components/product-detail";
 
-export function generateStaticParams() {
-  return PRODUCTS.map((p) => ({ id: p.id }));
-}
+// Catalog is Stripe-backed (dynamic); render on demand rather than prebuilding.
+export const dynamic = "force-dynamic";
 
-export default function ProductPage({ params }: { params: { id: string } }) {
-  const product = getProduct(params.id);
+export default async function ProductPage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const product = await getCatalogProduct(params.id);
   if (!product) notFound();
 
   return (

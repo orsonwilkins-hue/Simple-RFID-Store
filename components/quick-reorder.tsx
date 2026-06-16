@@ -2,33 +2,33 @@
 
 import { useRouter } from "next/navigation";
 import { Repeat, Plus } from "lucide-react";
-import { PAST_ORDERS, getProduct } from "@/lib/sample-data";
 import { useCart } from "@/lib/cart-context";
+import { useCatalog } from "@/lib/catalog-context";
+import { deriveUsualOrders } from "@/lib/demo";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/utils";
 
-/** Build a "most frequently ordered" list from sample order history. */
-function frequentProductIds(): string[] {
+export function QuickReorder() {
+  const { add } = useCart();
+  const { products, getProduct } = useCatalog();
+  const router = useRouter();
+
+  const pastOrders = deriveUsualOrders(products);
+  if (pastOrders.length === 0) return null;
+  const lastOrder = pastOrders[0];
+
+  // Most-frequently-ordered products across the derived history.
   const counts = new Map<string, number>();
-  for (const order of PAST_ORDERS) {
+  for (const order of pastOrders) {
     for (const line of order.lines) {
       counts.set(line.productId, (counts.get(line.productId) ?? 0) + line.qty);
     }
   }
-  return [...counts.entries()]
+  const frequent = [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([id]) => id);
-}
-
-export function QuickReorder() {
-  const { add } = useCart();
-  const router = useRouter();
-  const frequent = frequentProductIds()
-    .map(getProduct)
+    .map(([id]) => getProduct(id))
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
     .slice(0, 4);
-
-  const lastOrder = PAST_ORDERS[0];
 
   function reorderLast() {
     for (const line of lastOrder.lines) add(line.productId, line.qty);

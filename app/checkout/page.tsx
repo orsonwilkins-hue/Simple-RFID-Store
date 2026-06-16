@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Landmark, CreditCard, Building2, Loader2, Truck } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
-import { getProduct, SAMPLE_USER } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
+import { SAMPLE_USER } from "@/lib/sample-data";
 import { addOrder } from "@/lib/orders";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ const METHODS: {
 
 export default function CheckoutPage() {
   const { items, subtotalCents, clear } = useCart();
+  const { getProduct } = useCatalog();
   const router = useRouter();
   const [method, setMethod] = useState<PayMethod>("ach");
   const [loading, setLoading] = useState(false);

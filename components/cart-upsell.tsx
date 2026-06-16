@@ -1,15 +1,17 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { recommendForCart } from "@/lib/sample-data";
+import { recommendForCart } from "@/lib/demo";
 import { useCart } from "@/lib/cart-context";
+import { useCatalog } from "@/lib/catalog-context";
 import { formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 /** "Frequently bought together" cross-sell based on what's in the cart. */
 export function CartUpsell() {
   const { items, add } = useCart();
-  const recs = recommendForCart(items.map((i) => i.productId));
+  const { products } = useCatalog();
+  const recs = recommendForCart(products, items.map((i) => i.productId));
   if (recs.length === 0) return null;
 
   return (

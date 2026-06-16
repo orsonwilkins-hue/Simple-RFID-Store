@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { serverConfig } from "@/lib/config";
 import { getPaymentProvider } from "@/lib/providers";
-import { getProduct } from "@/lib/sample-data";
+import { getCatalogProduct } from "@/lib/catalog";
 import { validatePromo } from "@/lib/promo";
 import type { PaymentMethod } from "@/lib/providers/types";
 
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   let subtotalCents = 0;
   const lines: { name: string; unitAmountCents: number; qty: number }[] = [];
   for (const item of items) {
-    const product = getProduct(item.productId);
+    const product = await getCatalogProduct(item.productId);
     if (!product) continue;
     const qty = Math.max(1, Math.min(999, Math.floor(item.qty)));
     subtotalCents += product.priceCents * qty;

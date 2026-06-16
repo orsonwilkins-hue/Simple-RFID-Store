@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { CatalogProvider } from "@/lib/catalog-context";
 import { CartProvider } from "@/lib/cart-context";
 import { SiteHeader } from "@/components/site-header";
 import { MobileNav } from "@/components/mobile-nav";
@@ -22,18 +23,20 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <CartProvider>
-          <PrototypeBanner stripeEnabled={stripeEnabled} />
-          <SiteHeader />
-          {/* Extra bottom padding on mobile so content clears the fixed tab bar. */}
-          <main className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:pb-8">
-            {children}
-          </main>
-          <footer className="border-t border-slate-200 py-8 pb-24 text-center text-sm text-ink-subtle sm:pb-8">
-            Simple RFID · Customer Storefront prototype
-          </footer>
-          <MobileNav />
-        </CartProvider>
+        <CatalogProvider>
+          <CartProvider>
+            <PrototypeBanner stripeEnabled={stripeEnabled} />
+            <SiteHeader />
+            {/* Extra bottom padding on mobile so content clears the fixed tab bar. */}
+            <main className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:pb-8">
+              {children}
+            </main>
+            <footer className="border-t border-slate-200 py-8 pb-24 text-center text-sm text-ink-subtle sm:pb-8">
+              Simple RFID · Customer Storefront prototype
+            </footer>
+            <MobileNav />
+          </CartProvider>
+        </CatalogProvider>
       </body>
     </html>
   );

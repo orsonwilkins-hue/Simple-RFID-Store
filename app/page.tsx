@@ -1,13 +1,20 @@
 import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
-import { PRODUCTS, SAMPLE_USER } from "@/lib/sample-data";
+import { SAMPLE_USER } from "@/lib/sample-data";
+import { getCatalog } from "@/lib/catalog";
 import { QuickReorder } from "@/components/quick-reorder";
 import { RunningLow } from "@/components/running-low";
 import { ProductCard } from "@/components/product-card";
 import { Button } from "@/components/ui/button";
 
-export default function HomePage() {
-  const popular = PRODUCTS.filter((p) => p.popular);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const catalog = await getCatalog();
+  // "Popular" = a few consumables to feature on the landing page.
+  const popular = catalog
+    .filter((p) => p.category === "labels" || p.category === "ribbons")
+    .slice(0, 6);
 
   return (
     <div className="space-y-8">

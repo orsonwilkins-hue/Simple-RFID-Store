@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Search } from "lucide-react";
-import {
-  PRODUCTS,
-  CATEGORY_LABELS,
-  type ProductCategory,
-} from "@/lib/sample-data";
+import { Search, Loader2 } from "lucide-react";
+import { CATEGORY_LABELS, type ProductCategory } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
 import { ProductCard } from "@/components/product-card";
 import { Bundles } from "@/components/bundles";
 import { cn } from "@/lib/utils";
@@ -18,14 +15,14 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "labels", label: CATEGORY_LABELS.labels },
   { key: "ribbons", label: CATEGORY_LABELS.ribbons },
   { key: "hardware", label: CATEGORY_LABELS.hardware },
-  { key: "accessories", label: CATEGORY_LABELS.accessories },
 ];
 
 export default function ProductsPage() {
+  const { products: all, loading } = useCatalog();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
 
-  const products = PRODUCTS.filter((p) => {
+  const products = all.filter((p) => {
     const matchesCategory = filter === "all" || p.category === filter;
     const matchesQuery =
       query.trim() === "" ||
@@ -67,7 +64,11 @@ export default function ProductsPage() {
         ))}
       </div>
 
-      {products.length === 0 ? (
+      {loading ? (
+        <p className="flex items-center justify-center gap-2 py-12 text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading products…
+        </p>
+      ) : products.length === 0 ? (
         <p className="py-12 text-center text-ink-muted">
           No products match your search.
         </p>

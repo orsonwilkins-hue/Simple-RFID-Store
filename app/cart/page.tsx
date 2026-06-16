@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
-import { getProduct } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
 import { formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CartUpsell } from "@/components/cart-upsell";
 
 export default function CartPage() {
   const { items, setQty, remove, subtotalCents } = useCart();
+  const { getProduct } = useCatalog();
 
   if (items.length === 0) {
     return (

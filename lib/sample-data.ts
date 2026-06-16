@@ -9,6 +9,9 @@
 
 export type ProductCategory = "labels" | "ribbons" | "hardware" | "accessories";
 
+/** Which dashboard fulfillment bucket a product maps to (Base44 locations[]). */
+export type FulfillmentKind = "reader" | "printer" | "label" | "ribbon";
+
 export interface Product {
   id: string;
   name: string;
@@ -21,6 +24,13 @@ export interface Product {
   subscribable: boolean;
   popular?: boolean;
   compatibleWith?: string[]; // e.g. printer models — used later for filtering
+  // --- Populated when the catalog is sourced from Stripe (optional so the sample
+  //     data and all existing UI keep working unchanged). ---
+  sku?: string;
+  imageUrl?: string; // real product image from Stripe metadata
+  stripeProductId?: string;
+  stripePriceId?: string;
+  fulfillmentKind?: FulfillmentKind;
 }
 
 export const PRODUCTS: Product[] = [

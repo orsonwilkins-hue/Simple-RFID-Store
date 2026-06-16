@@ -1,15 +1,17 @@
 "use client";
 
 import { AlertTriangle, Plus } from "lucide-react";
-import { lowConsumables, getProduct } from "@/lib/sample-data";
 import { useCart } from "@/lib/cart-context";
+import { useCatalog } from "@/lib/catalog-context";
+import { deriveRunningLow } from "@/lib/demo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** "You're running low" smart-reorder suggestions with consumption bars. */
 export function RunningLow() {
   const { add } = useCart();
-  const low = lowConsumables();
+  const { products } = useCatalog();
+  const low = deriveRunningLow(products);
   if (low.length === 0) return null;
 
   return (
@@ -24,12 +26,11 @@ export function RunningLow() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {low.map((c) => {
-          const product = getProduct(c.productId);
-          if (!product) return null;
+          const product = c.product;
           const critical = c.percentRemaining <= 15;
           return (
             <div
-              key={c.productId}
+              key={product.id}
               className="rounded-xl border border-amber-200 bg-white p-4"
             >
               <div className="flex items-center gap-3">

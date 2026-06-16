@@ -1,20 +1,26 @@
 "use client";
 
 import { PackagePlus } from "lucide-react";
-import {
-  BUNDLES,
-  bundleListPriceCents,
-  getProduct,
-  type Bundle,
-} from "@/lib/sample-data";
+import type { Product } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
+import { deriveBundles, type DemoBundle } from "@/lib/demo";
 import { useCart } from "@/lib/cart-context";
 import { formatMoney } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-function BundleCard({ bundle }: { bundle: Bundle }) {
+function BundleCard({
+  bundle,
+  getProduct,
+}: {
+  bundle: DemoBundle;
+  getProduct: (id: string) => Product | undefined;
+}) {
   const { add } = useCart();
-  const list = bundleListPriceCents(bundle);
+  const list = bundle.lines.reduce((sum, l) => {
+    const p = getProduct(l.productId);
+    return sum + (p ? p.priceCents * l.qty : 0);
+  }, 0);
   const savings = list - bundle.priceCents;
 
   function addBundle() {
@@ -62,7 +68,9 @@ function BundleCard({ bundle }: { bundle: Bundle }) {
 }
 
 export function Bundles() {
-  if (BUNDLES.length === 0) return null;
+  const { products, getProduct } = useCatalog();
+  const bundles = deriveBundles(products);
+  if (bundles.length === 0) return null;
   return (
     <section className="space-y-3">
       <div>
@@ -72,8 +80,8 @@ export function Bundles() {
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {BUNDLES.map((bundle) => (
-          <BundleCard key={bundle.id} bundle={bundle} />
+        {bundles.map((bundle) => (
+          <BundleCard key={bundle.id} bundle={bundle} getProduct={getProduct} />
         ))}
       </div>
     </section>

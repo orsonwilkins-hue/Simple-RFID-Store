@@ -15,6 +15,12 @@ next-env.d.ts
 .DS_Store
 *.pem
 
+# macOS sidecar files (this project is developed from an external SSD that
+# generates AppleDouble "._*" files — never commit them)
+._*
+.Spotlight-V100
+.Trashes
+
 # debug
 npm-debug.log*
 yarn-debug.log*

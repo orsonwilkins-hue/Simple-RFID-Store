@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PaymentMethod } from "./providers/types";
+import type { Product } from "./sample-data";
 
 /**
  * Prototype order store (browser localStorage).
@@ -49,33 +50,6 @@ export interface StoredOrder {
 const KEY = "srfid-orders-v1";
 const EVENT = "srfid-orders-changed";
 
-/** A couple of seeded orders so the Ops queue isn't empty on first load. */
-const SEED: StoredOrder[] = [
-  {
-    id: "SR-10455",
-    date: "2026-06-12",
-    company: "Harbor Point Outfitters",
-    source: "quote-tool",
-    lines: [
-      { productId: "lbl-2x1-rfid", qty: 8 },
-      { productId: "rbn-wax-resin", qty: 2 },
-    ],
-    totalCents: 8 * 8900 + 2 * 3400 + 1250,
-    method: "ach",
-    status: "Pending acceptance",
-  },
-  {
-    id: "SR-10456",
-    date: "2026-06-12",
-    company: "Northgate Hardware Co.",
-    source: "store",
-    lines: [{ productId: "lbl-4x2-rfid", qty: 4 }],
-    totalCents: 4 * 11900 + 1250,
-    method: "card",
-    status: "Accepted",
-  },
-];
-
 function read(): StoredOrder[] {
   if (typeof window === "undefined") return [];
   try {
@@ -84,8 +58,55 @@ function read(): StoredOrder[] {
   } catch {
     /* ignore */
   }
-  localStorage.setItem(KEY, JSON.stringify(SEED));
-  return SEED;
+  return [];
+}
+
+let _seeded = false;
+
+/**
+ * Seed a couple of demo orders (built from REAL catalog products) so the Ops
+ * queue isn't empty on first load. No-op once orders exist or once seeded this
+ * session. Replaced entirely by real orders + the fulfillment dashboard later.
+ */
+export function ensureSeeded(products: Product[]) {
+  if (_seeded || products.length === 0) return;
+  if (read().length > 0) {
+    _seeded = true;
+    return;
+  }
+  const consumables = products.filter(
+    (p) => p.category === "labels" || p.category === "ribbons",
+  );
+  if (consumables.length === 0) return;
+  const a = consumables[0];
+  const b = consumables[1] ?? consumables[0];
+  const seed: StoredOrder[] = [
+    {
+      id: "SR-10455",
+      date: "2026-06-12",
+      company: "Harbor Point Outfitters",
+      source: "quote-tool",
+      lines: [
+        { productId: a.id, qty: 8 },
+        { productId: b.id, qty: 2 },
+      ],
+      totalCents: a.priceCents * 8 + b.priceCents * 2 + 1250,
+      method: "ach",
+      status: "Pending acceptance",
+    },
+    {
+      id: "SR-10456",
+      date: "2026-06-12",
+      company: "Northgate Hardware Co.",
+      source: "store",
+      lines: [{ productId: a.id, qty: 4 }],
+      totalCents: a.priceCents * 4 + 1250,
+      method: "card",
+      status: "Accepted",
+    },
+  ];
+  _seeded = true;
+  write(seed);
 }
 
 function write(orders: StoredOrder[]) {

@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Sparkles, ShoppingCart, RotateCcw } from "lucide-react";
-import { getProduct, type Product } from "@/lib/sample-data";
+import { type Product } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
 import { useCart } from "@/lib/cart-context";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,36 +19,39 @@ interface Recommendation {
   cta?: "quote" | "software";
 }
 
-/** Compute a recommendation from the collected answers. */
-function recommend(need: Need, detail: string): Recommendation {
+/** Compute a recommendation from the collected answers, using real catalog products. */
+function recommend(need: Need, detail: string, products: Product[]): Recommendation {
+  const printer = products.find((p) => p.fulfillmentKind === "printer");
+  const label = products.find((p) => p.category === "labels");
+  const ribbon = products.find((p) => p.category === "ribbons");
+
   if (need === "hardware") {
     if (detail === "6+") {
       return {
         heading: "Let's build a custom rollout",
         note: "For 6+ stations we'll tailor hardware and pricing for you.",
-        productIds: [{ productId: "hw-zd621r", qty: 1 }],
+        productIds: printer ? [{ productId: printer.id, qty: 1 }] : [],
         cta: "quote",
       };
     }
     const printers = detail === "2-5" ? 2 : 1;
     return {
       heading: "Recommended starter setup",
-      note: `A desktop printer${printers > 1 ? "s" : ""} with labels and ribbon to get going.`,
+      note: `A printer${printers > 1 ? "s" : ""} with labels and ribbon to get going.`,
       productIds: [
-        { productId: "hw-zd621r", qty: printers },
-        { productId: "lbl-2x1-rfid", qty: printers * 2 },
-        { productId: "rbn-wax-resin", qty: printers * 2 },
+        ...(printer ? [{ productId: printer.id, qty: printers }] : []),
+        ...(label ? [{ productId: label.id, qty: printers * 2 }] : []),
+        ...(ribbon ? [{ productId: ribbon.id, qty: printers * 2 }] : []),
       ],
     };
   }
   if (need === "consumables") {
-    const labelId = detail === "4x2" ? "lbl-4x2-rfid" : "lbl-2x1-rfid";
     return {
       heading: "Your consumables",
       note: "Labels plus matching ribbon (1 ribbon ≈ 4 label rolls).",
       productIds: [
-        { productId: labelId, qty: 4 },
-        { productId: "rbn-wax-resin", qty: 1 },
+        ...(label ? [{ productId: label.id, qty: 4 }] : []),
+        ...(ribbon ? [{ productId: ribbon.id, qty: 1 }] : []),
       ],
     };
   }
@@ -88,12 +92,13 @@ const FOLLOWUPS: Record<Need, { label: string; options: { key: string; label: st
 export default function HelpMeChoosePage() {
   const router = useRouter();
   const { add } = useCart();
+  const { products: catalog, getProduct } = useCatalog();
   const [need, setNeed] = useState<Need | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
 
   const followup = need ? FOLLOWUPS[need] : null;
   const showResult = need && (followup === null || detail);
-  const result = showResult ? recommend(need!, detail ?? "") : null;
+  const result = showResult ? recommend(need!, detail ?? "", catalog) : null;
   const products: Product[] = result
     ? result.productIds
         .map((p) => getProduct(p.productId))

@@ -1,13 +1,15 @@
 "use client";
 
+import { useEffect } from "react";
 import { Package, ArrowRight, Truck } from "lucide-react";
 import {
   useOrders,
   advanceStatus,
+  ensureSeeded,
   STATUS_FLOW,
   type OrderStatus,
 } from "@/lib/orders";
-import { getProduct } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
 import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +30,11 @@ function statusTone(status: OrderStatus) {
 }
 
 export default function OwnerPage() {
+  const { products, getProduct } = useCatalog();
   const orders = useOrders();
+  useEffect(() => {
+    ensureSeeded(products);
+  }, [products]);
   const active = orders.filter((o) => o.status !== "Fulfilled");
   const done = orders.filter((o) => o.status === "Fulfilled");
 

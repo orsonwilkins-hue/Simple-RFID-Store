@@ -11,12 +11,10 @@ import {
   Phone,
   Repeat as RepeatIcon,
 } from "lucide-react";
-import {
-  PAST_ORDERS,
-  SAMPLE_USER,
-  SAAS_PLAN,
-  getProduct,
-} from "@/lib/sample-data";
+import { useEffect } from "react";
+import { SAMPLE_USER, SAAS_PLAN } from "@/lib/sample-data";
+import { useCatalog } from "@/lib/catalog-context";
+import { deriveUsualOrders } from "@/lib/demo";
 import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +24,7 @@ import {
   useSubscriptions,
   toggleAutoRenew,
   cancelSubscription,
+  ensureSeeded as ensureSubsSeeded,
 } from "@/lib/subscriptions";
 
 type Tab = "orders" | "subscriptions" | "invoices" | "team";
@@ -79,11 +78,13 @@ export default function AccountPage() {
 
 function OrdersTab() {
   const { add } = useCart();
+  const { products, getProduct } = useCatalog();
   const router = useRouter();
   const placed = useOrders().filter((o) => o.source === "store");
+  const pastOrders = deriveUsualOrders(products);
 
   function reorder(orderId: string) {
-    const order = PAST_ORDERS.find((o) => o.id === orderId);
+    const order = pastOrders.find((o) => o.id === orderId);
     if (!order) return;
     for (const line of order.lines) add(line.productId, line.qty);
     router.push("/cart");
@@ -112,7 +113,7 @@ function OrdersTab() {
           </ul>
         </div>
       )}
-      {PAST_ORDERS.map((order) => (
+      {pastOrders.map((order) => (
         <div
           key={order.id}
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-card"
@@ -158,7 +159,11 @@ function OrdersTab() {
 }
 
 function SubscriptionsTab() {
+  const { products, getProduct } = useCatalog();
   const subs = useSubscriptions();
+  useEffect(() => {
+    ensureSubsSeeded(products);
+  }, [products]);
 
   function cancelConsumable(id: string) {
     if (
@@ -258,6 +263,8 @@ function SubscriptionsTab() {
 }
 
 function InvoicesTab() {
+  const { products } = useCatalog();
+  const pastOrders = deriveUsualOrders(products);
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
       <table className="w-full min-w-[28rem] text-sm">
@@ -270,7 +277,7 @@ function InvoicesTab() {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {PAST_ORDERS.map((order) => (
+          {pastOrders.map((order) => (
             <tr key={order.id}>
               <td className="px-5 py-3 font-medium text-ink">
                 INV-{order.id.replace("SR-", "")}

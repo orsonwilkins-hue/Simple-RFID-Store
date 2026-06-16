@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SAMPLE_SUBSCRIPTIONS, type Subscription } from "./sample-data";
+import { SAAS_PLAN, type Subscription, type Product } from "./sample-data";
 
 /**
  * Prototype subscriptions store (browser localStorage).
@@ -23,13 +23,53 @@ function read(): Subscription[] {
   } catch {
     /* ignore */
   }
-  localStorage.setItem(KEY, JSON.stringify(SAMPLE_SUBSCRIPTIONS));
-  return SAMPLE_SUBSCRIPTIONS;
+  return [];
 }
 
 function write(subs: Subscription[]) {
   localStorage.setItem(KEY, JSON.stringify(subs));
   window.dispatchEvent(new Event(EVENT));
+}
+
+let _seeded = false;
+
+/**
+ * Seed demo subscriptions from REAL catalog consumables (plus one SaaS plan) so
+ * the Subscriptions tab isn't empty on first load. No-op once subs exist or once
+ * seeded this session.
+ */
+export function ensureSeeded(products: Product[]) {
+  if (_seeded || products.length === 0) return;
+  if (read().length > 0) {
+    _seeded = true;
+    return;
+  }
+  const consumables = products.filter(
+    (p) => p.category === "labels" || p.category === "ribbons",
+  );
+  if (consumables.length === 0) return;
+  const seed: Subscription[] = [
+    {
+      id: "sub-cons-1",
+      productId: consumables[0].id,
+      qty: 6,
+      interval: "monthly",
+      nextBilling: "2026-07-01",
+      type: "consumable",
+      autoRenew: true,
+    },
+    {
+      id: "sub-saas-1",
+      productId: SAAS_PLAN.id,
+      qty: 1,
+      interval: "monthly",
+      nextBilling: "2026-07-01",
+      type: "saas",
+      autoRenew: true,
+    },
+  ];
+  _seeded = true;
+  write(seed);
 }
 
 function nextMonthDate(): string {

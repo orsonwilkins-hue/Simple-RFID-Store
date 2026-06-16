@@ -5,9 +5,10 @@ import { useCart } from "@/lib/cart-context";
 
 /** Clears the cart once an order is confirmed (e.g. returning from Stripe). */
 export function ClearCartOnMount() {
-  const { clear } = useCart();
+  const { clear, hydrated } = useCart();
   useEffect(() => {
-    clear();
-  }, [clear]);
+    // Wait for hydration so the just-loaded cart doesn't overwrite the clear.
+    if (hydrated) clear();
+  }, [hydrated, clear]);
   return null;
 }

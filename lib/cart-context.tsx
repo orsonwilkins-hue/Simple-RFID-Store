@@ -19,6 +19,8 @@ interface CartContextValue {
   items: CartItem[];
   count: number;
   subtotalCents: number;
+  /** True once the cart has loaded from localStorage (avoids clear/hydrate races). */
+  hydrated: boolean;
   add: (productId: string, qty?: number) => void;
   setQty: (productId: string, qty: number) => void;
   remove: (productId: string) => void;
@@ -89,6 +91,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     items,
     count,
     subtotalCents,
+    hydrated,
     add,
     setQty,
     remove,

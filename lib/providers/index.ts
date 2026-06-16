@@ -4,6 +4,9 @@ import type { PaymentProvider, ShippingProvider } from "./types";
 import { StripePaymentProvider } from "./payment/stripe";
 import { MockPaymentProvider } from "./payment/mock";
 import { MockShippingProvider } from "./shipping/mock";
+import type { FulfillmentProvider } from "./fulfillment/types";
+import { Base44FulfillmentProvider } from "./fulfillment/base44";
+import { MockFulfillmentProvider } from "./fulfillment/mock";
 
 /**
  * Provider registry. Selects a real provider when credentials are present,
@@ -20,4 +23,19 @@ export function getShippingProvider(): ShippingProvider {
   // Phase 2: when SHIPPO_API_TOKEN is set, return a real ShippoShippingProvider
   // here (same interface). Until then, the mock keeps checkout fully functional.
   return new MockShippingProvider();
+}
+
+export function getFulfillmentProvider(): FulfillmentProvider {
+  // Pushes orders into the quote tool's dashboard. Base44 today; swap this one
+  // line when the quote tool migrates off Base44. Falls back to a logging mock
+  // when no Base44 credentials are set (so we never hit the live queue by accident).
+  if (serverConfig.fulfillment.enabled) {
+    return new Base44FulfillmentProvider(
+      serverConfig.fulfillment.base44ApiKey,
+      serverConfig.fulfillment.base44AppId,
+      serverConfig.fulfillment.base44BaseUrl,
+      serverConfig.fulfillment.source,
+    );
+  }
+  return new MockFulfillmentProvider();
 }

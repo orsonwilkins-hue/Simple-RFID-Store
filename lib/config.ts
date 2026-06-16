@@ -25,7 +25,8 @@ function required(name: string): string {
 
 export const serverConfig = {
   stripe: {
-    mode: optional("STRIPE_MODE") || "test",
+    // Test vs live is determined by the key itself (sk_test_… vs sk_live_…),
+    // so there is intentionally NO separate mode flag.
     secretKey: optional("STRIPE_SECRET_KEY"),
     webhookSecret: optional("STRIPE_WEBHOOK_SECRET"),
     /** When false, the app runs in "mock checkout" mode (no real Stripe call). */
@@ -38,6 +39,20 @@ export const serverConfig = {
     /** When false, the mock shipping provider is used. */
     get enabled() {
       return Boolean(this.shippoToken);
+    },
+  },
+  // Fulfillment: pushes placed orders into the quote tool's existing dashboard.
+  // Today the quote tool lives in Base44; this is deliberately isolated behind the
+  // FulfillmentProvider so it can be swapped when the quote tool moves off Base44.
+  fulfillment: {
+    base44ApiKey: optional("BASE44_API_KEY"),
+    base44AppId: optional("BASE44_APP_ID"),
+    base44BaseUrl: optional("BASE44_API_BASE_URL") || "https://api.base44.com",
+    /** Label that tags storefront orders in the dashboard (e.g. mark test orders). */
+    source: optional("FULFILLMENT_SOURCE") || "SimpleRFID Storefront",
+    /** When false, the mock fulfillment provider is used (logs, no live push). */
+    get enabled() {
+      return Boolean(this.base44ApiKey && this.base44AppId);
     },
   },
   app: {

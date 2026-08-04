@@ -9,10 +9,14 @@ import {
   Users,
   Download,
   Phone,
+  MapPin,
+  Printer,
+  AlertTriangle,
+  CheckCircle2,
   Repeat as RepeatIcon,
 } from "lucide-react";
 import { useEffect } from "react";
-import { SAMPLE_USER, SAAS_PLAN } from "@/lib/sample-data";
+import { SAAS_PLAN } from "@/lib/sample-data";
 import { useCatalog } from "@/lib/catalog-context";
 import { deriveUsualOrders } from "@/lib/demo";
 import { formatMoney, cn } from "@/lib/utils";
@@ -27,25 +31,99 @@ import {
   ensureSeeded as ensureSubsSeeded,
 } from "@/lib/subscriptions";
 
-type Tab = "orders" | "subscriptions" | "invoices" | "team";
+type Tab = "orders" | "equipment" | "subscriptions" | "invoices" | "team";
 
 const TABS: { key: Tab; label: string; icon: typeof Package }[] = [
   { key: "orders", label: "Orders", icon: Package },
+  { key: "equipment", label: "Locations & Equipment", icon: Printer },
   { key: "subscriptions", label: "Subscriptions", icon: Repeat },
   { key: "invoices", label: "Invoices", icon: FileText },
   { key: "team", label: "Team", icon: Users },
 ];
 
+/* ── Live SimpleRFID account data (real locations + equipment) ─────────────── */
+
+interface SimpleRfidLocation {
+  id: number;
+  name: string;
+  type: string;
+  vendorId: number;
+  locationKey: string;
+}
+interface SimpleRfidPrinter {
+  displayName: string;
+  serialNumber: string;
+  status: string;
+  dpi: string;
+  firmware: string;
+  connectedBy: string;
+  issueDescription: string | null;
+}
+interface AccountData {
+  connected: boolean;
+  vendorId: number | null;
+  locations: SimpleRfidLocation[];
+  printers: SimpleRfidPrinter[];
+}
+
+function useAccountData() {
+  const [data, setData] = useState<AccountData | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/account")
+      .then((r) => r.json())
+      .then((d: AccountData) => {
+        if (alive) setData(d);
+      })
+      .catch(() => {
+        if (alive) setData(null);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { data, loading };
+}
+
 export default function AccountPage() {
   const [tab, setTab] = useState<Tab>("orders");
+  const { data, loading } = useAccountData();
+
+  const connected = data?.connected ?? false;
+  const primary = data?.locations?.[0];
 
   return (
     <div className="space-y-6">
       <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
-        <h1 className="text-2xl font-bold text-ink">My Account</h1>
-        <p className="mt-1 text-ink-muted">
-          {SAMPLE_USER.name} · {SAMPLE_USER.company} · {SAMPLE_USER.role}
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-ink">My Account</h1>
+            <p className="mt-1 text-ink-muted">
+              {loading
+                ? "Loading your SimpleRFID account…"
+                : connected
+                  ? `SimpleRFID account #${data?.vendorId ?? "—"}${
+                      primary ? ` · ${primary.name}` : ""
+                    } · ${data?.locations.length ?? 0} location${
+                      (data?.locations.length ?? 0) === 1 ? "" : "s"
+                    }`
+                  : "Sample account — connect SimpleRFID to see your real data"}
+            </p>
+          </div>
+          <Badge tone={connected ? "green" : "amber"}>
+            {connected ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" /> SimpleRFID connected
+              </>
+            ) : (
+              "Not connected"
+            )}
+          </Badge>
+        </div>
       </header>
 
       <div className="flex flex-wrap gap-2">
@@ -69,9 +147,137 @@ export default function AccountPage() {
       </div>
 
       {tab === "orders" && <OrdersTab />}
+      {tab === "equipment" && (
+        <EquipmentTab data={data} loading={loading} />
+      )}
       {tab === "subscriptions" && <SubscriptionsTab />}
       {tab === "invoices" && <InvoicesTab />}
       {tab === "team" && <TeamTab />}
+    </div>
+  );
+}
+
+function EquipmentTab({
+  data,
+  loading,
+}: {
+  data: AccountData | null;
+  loading: boolean;
+}) {
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-ink-muted shadow-card">
+        Loading your locations and equipment…
+      </div>
+    );
+  }
+
+  const locations = data?.locations ?? [];
+  const printers = data?.printers ?? [];
+  const connected = data?.connected ?? false;
+
+  return (
+    <div className="space-y-6">
+      {!connected && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Showing sample data. Set <code>SIMPLERFID_API_KEY</code> to display this
+            account&apos;s real locations and equipment.
+          </span>
+        </div>
+      )}
+
+      {/* Locations */}
+      <section>
+        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+          <MapPin className="h-4 w-4 text-brand-600" /> Locations ({locations.length})
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {locations.map((loc) => (
+            <div
+              key={loc.locationKey}
+              className="rounded-xl border border-slate-200 bg-white p-4 shadow-card"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-ink">{loc.name}</span>
+                <Badge tone={loc.type === "store" ? "brand" : "neutral"}>
+                  {loc.type === "dc" ? "Warehouse" : "Store"}
+                </Badge>
+              </div>
+              <p className="mt-1 font-mono text-xs text-ink-subtle">
+                {loc.locationKey}
+              </p>
+            </div>
+          ))}
+          {locations.length === 0 && (
+            <p className="text-sm text-ink-muted">No locations found.</p>
+          )}
+        </div>
+      </section>
+
+      {/* Equipment / printers */}
+      <section>
+        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+          <Printer className="h-4 w-4 text-brand-600" /> Printers ({printers.length})
+        </h3>
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
+          <table className="w-full min-w-[36rem] text-sm">
+            <thead className="bg-slate-50 text-left text-ink-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">Printer</th>
+                <th className="px-4 py-3 font-medium">Serial</th>
+                <th className="px-4 py-3 font-medium">DPI</th>
+                <th className="px-4 py-3 font-medium">Connection</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {printers.map((p) => {
+                const online = p.status?.toLowerCase() === "online";
+                return (
+                  <tr key={p.serialNumber}>
+                    <td className="px-4 py-3 font-medium text-ink">
+                      {p.displayName}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-muted">
+                      {p.serialNumber}
+                    </td>
+                    <td className="px-4 py-3 text-ink-muted">
+                      {p.dpi?.replace("D", "") || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-ink-muted">{p.connectedBy}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col gap-0.5">
+                        <Badge tone={online ? "green" : "neutral"}>
+                          {p.status}
+                        </Badge>
+                        {p.issueDescription && (
+                          <span className="inline-flex items-center gap-1 text-xs text-amber-700">
+                            <AlertTriangle className="h-3 w-3" />
+                            {p.issueDescription}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {printers.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-4 text-ink-muted">
+                    No printers found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-ink-subtle">
+          Live from SimpleRFID. Printers reporting an issue (e.g. out of paper) are
+          flagged so you can reorder consumables before they run out.
+        </p>
+      </section>
     </div>
   );
 }
@@ -302,10 +508,12 @@ function InvoicesTab() {
 }
 
 function TeamTab() {
+  // Sample team until real accounts/roles arrive via SSO (Phase 3). No identity
+  // endpoint on the X-Api-Key surface, so these are placeholders, clearly labelled.
   const members = [
-    { name: SAMPLE_USER.name, email: SAMPLE_USER.email, role: "Admin" },
-    { name: "Priya Shah", email: "priya@northgate-hardware.example", role: "Buyer" },
-    { name: "Marcus Webb", email: "marcus@northgate-hardware.example", role: "Technician" },
+    { name: "Account admin", email: "—", role: "Admin" },
+    { name: "Sample buyer", email: "—", role: "Buyer" },
+    { name: "Sample technician", email: "—", role: "Technician" },
   ];
   return (
     <div className="space-y-4">

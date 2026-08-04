@@ -47,12 +47,24 @@ export const serverConfig = {
   fulfillment: {
     base44ApiKey: optional("BASE44_API_KEY"),
     base44AppId: optional("BASE44_APP_ID"),
-    base44BaseUrl: optional("BASE44_API_BASE_URL") || "https://api.base44.com",
+    base44BaseUrl: optional("BASE44_API_BASE_URL") || "https://app.base44.com/api",
     /** Label that tags storefront orders in the dashboard (e.g. mark test orders). */
     source: optional("FULFILLMENT_SOURCE") || "SimpleRFID Storefront",
     /** When false, the mock fulfillment provider is used (logs, no live push). */
     get enabled() {
       return Boolean(this.base44ApiKey && this.base44AppId);
+    },
+  },
+  // SimpleRFID External API v3 — the customer's real locations, equipment,
+  // inventory and printing history. Read-only; token is account-scoped (one vendor)
+  // for the internal build. Isolated behind SimpleRfidProvider so a service-level
+  // key + CustomerId scoping can drop in later for multi-customer.
+  simplerfid: {
+    apiKey: optional("SIMPLERFID_API_KEY"),
+    baseUrl: optional("SIMPLERFID_API_BASE_URL") || "https://api.simplerfid.com",
+    /** When false, the mock read-provider is used (sample data, badged as such). */
+    get enabled() {
+      return Boolean(this.apiKey);
     },
   },
   app: {

@@ -7,6 +7,9 @@ import { MockShippingProvider } from "./shipping/mock";
 import type { FulfillmentProvider } from "./fulfillment/types";
 import { Base44FulfillmentProvider } from "./fulfillment/base44";
 import { MockFulfillmentProvider } from "./fulfillment/mock";
+import type { SimpleRfidProvider } from "./simplerfid/types";
+import { SimpleRfidApiProvider } from "./simplerfid/api";
+import { MockSimpleRfidProvider } from "./simplerfid/mock";
 
 /**
  * Provider registry. Selects a real provider when credentials are present,
@@ -38,4 +41,16 @@ export function getFulfillmentProvider(): FulfillmentProvider {
     );
   }
   return new MockFulfillmentProvider();
+}
+
+export function getSimpleRfidProvider(): SimpleRfidProvider {
+  // Reads the customer's real locations/equipment/inventory/printing from the
+  // SimpleRFID platform. Falls back to a clearly-labelled mock when no token is set.
+  if (serverConfig.simplerfid.enabled) {
+    return new SimpleRfidApiProvider(
+      serverConfig.simplerfid.apiKey,
+      serverConfig.simplerfid.baseUrl,
+    );
+  }
+  return new MockSimpleRfidProvider();
 }

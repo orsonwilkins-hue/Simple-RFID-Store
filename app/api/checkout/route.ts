@@ -35,15 +35,33 @@ export async function POST(req: Request) {
   // from our own catalog. Client values are display-only.
   let subtotalCents = 0;
   const lines: { name: string; unitAmountCents: number; qty: number }[] = [];
+  // Compact [productId, qty] pairs carried in session metadata so the webhook can
+  // rebuild the order (with Stripe ids + fulfillment buckets) and push to fulfillment.
+  const pairs: [string, number][] = [];
   for (const item of items) {
     const product = await getCatalogProduct(item.productId);
     if (!product) continue;
     const qty = Math.max(1, Math.min(999, Math.floor(item.qty)));
     subtotalCents += product.priceCents * qty;
     lines.push({ name: product.name, unitAmountCents: product.priceCents, qty });
+    pairs.push([item.productId, qty]);
   }
   if (lines.length === 0) {
     return NextResponse.json({ error: "No valid items" }, { status: 400 });
+  }
+
+  // Our own order id (also used for fulfillment idempotency). App runtime, so
+  // Date.now()/Math.random are fine here.
+  const storefrontOrderId =
+    "SR-" +
+    Date.now().toString(36).toUpperCase() +
+    Math.random().toString(36).slice(2, 5).toUpperCase();
+
+  // Stripe metadata values cap at 500 chars — trim line items if a cart is huge.
+  let itemsJson = JSON.stringify(pairs);
+  while (itemsJson.length > 480 && pairs.length > 1) {
+    pairs.pop();
+    itemsJson = JSON.stringify(pairs);
   }
 
   // Shipping: use the customer-selected rate, clamped for safety. In Phase 2 the
@@ -84,7 +102,12 @@ export async function POST(req: Request) {
       discountLabel: promo.label,
       successUrl: `${baseUrl}/order/success`,
       cancelUrl: `${baseUrl}/checkout`,
-      metadata: { selected_method: method },
+      metadata: {
+        selected_method: method,
+        storefront_order_id: storefrontOrderId,
+        items: itemsJson,
+        shipping_cents: String(shippingCents),
+      },
     });
     // For real Stripe we append the session id template so success can read it.
     const url =

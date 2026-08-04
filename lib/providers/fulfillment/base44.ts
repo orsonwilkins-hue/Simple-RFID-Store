@@ -33,12 +33,13 @@ export class Base44FulfillmentProvider implements FulfillmentProvider {
   ) {}
 
   private get entityUrl(): string {
-    return `${this.baseUrl}/v1/apps/${this.appId}/entities/Configuration`;
+    return `${this.baseUrl}/apps/${this.appId}/entities/Configuration`;
   }
 
   private get headers(): Record<string, string> {
+    // Base44 REST API authenticates with an `api_key` header (matches the SDK).
     return {
-      Authorization: `Bearer ${this.apiKey}`,
+      api_key: this.apiKey,
       "Content-Type": "application/json",
     };
   }

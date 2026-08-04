@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, User, Zap } from "lucide-react";
+import { ShoppingCart, User } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
+
+const LOGO =
+  "https://assets.cdn.filesafe.space/2ztu8COPyUXvKrxfxzBR/media/67b8eca700fe9806e0dc23e1.png";
 
 const NAV = [
   { href: "/", label: "Reorder" },
@@ -14,13 +17,11 @@ const NAV = [
 export function SiteHeader() {
   const { count } = useCart();
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-navy-border bg-navy/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold text-ink">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
-            <Zap className="h-5 w-5" />
-          </span>
-          <span>Simple RFID Store</span>
+        <Link href="/" className="flex items-center" aria-label="Simple RFID — home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO} alt="Simple RFID" className="h-7 w-auto" />
         </Link>
 
         <nav className="hidden items-center gap-1 sm:flex">
@@ -28,7 +29,7 @@ export function SiteHeader() {
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-slate-100 hover:text-ink"
+              className="rounded-md px-3 py-2 text-sm font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             >
               {item.label}
             </Link>
@@ -38,19 +39,19 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-2">
           <Link
             href="/account"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted hover:bg-slate-100"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             aria-label="My account"
           >
             <User className="h-5 w-5" />
           </Link>
           <Link
             href="/cart"
-            className="relative flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted hover:bg-slate-100"
+            className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             aria-label="Cart"
           >
             <ShoppingCart className="h-5 w-5" />
             {count > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-xs font-semibold text-white">
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-green px-1 text-xs font-semibold text-navy">
                 {count}
               </span>
             )}

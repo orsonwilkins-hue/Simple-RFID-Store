@@ -20,7 +20,7 @@ export function MobileNav() {
   const { count } = useCart();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur sm:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-border bg-navy/95 backdrop-blur sm:hidden">
       <div className="mx-auto flex max-w-md items-stretch justify-around">
         {ITEMS.map((item) => {
           const Icon = item.icon;
@@ -31,14 +31,14 @@ export function MobileNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
-                active ? "text-brand-700" : "text-ink-subtle",
+                "relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
+                active ? "text-green" : "text-white/50 hover:text-white/80",
               )}
             >
               <span className="relative">
                 <Icon className="h-5 w-5" />
                 {item.cart && count > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-green px-1 text-[10px] font-semibold text-navy">
                     {count}
                   </span>
                 )}

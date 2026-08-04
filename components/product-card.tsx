@@ -11,15 +11,15 @@ import { useCart } from "@/lib/cart-context";
 export function ProductCard({ product }: { product: Product }) {
   const { add } = useCart();
   return (
-    <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-card">
-      <Link href={`/products/${product.id}`} className="group">
-        <div className="mb-3 flex h-28 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-5xl">
+    <div className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-brand-200 hover:shadow-lift">
+      <Link href={`/products/${product.id}`}>
+        <div className="mb-3 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-[#f5f5f7] text-5xl">
           {product.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={product.imageUrl}
               alt={product.name}
-              className="h-full w-full object-contain p-2"
+              className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
             <span aria-hidden>{product.image}</span>

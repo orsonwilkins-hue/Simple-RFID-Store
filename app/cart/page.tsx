@@ -39,8 +39,17 @@ export default function CartPage() {
             if (!product) return null;
             return (
               <div key={item.productId} className="flex items-center gap-4 p-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-2xl">
-                  <span aria-hidden>{product.image}</span>
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#f5f5f7] text-2xl">
+                  {product.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="h-full w-full object-contain p-1"
+                    />
+                  ) : (
+                    <span aria-hidden>{product.image}</span>
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <Link

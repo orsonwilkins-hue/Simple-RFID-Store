@@ -196,7 +196,16 @@ export default function HelpMeChoosePage() {
                   key={p.id}
                   className="flex items-center gap-3 rounded-lg bg-white p-3"
                 >
-                  <span className="text-xl">{p.image}</span>
+                  {p.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="h-10 w-10 shrink-0 rounded-lg bg-[#f5f5f7] object-contain p-1"
+                    />
+                  ) : (
+                    <span className="text-xl">{p.image}</span>
+                  )}
                   <span className="flex-1 text-sm font-medium text-ink">
                     {p.name} × {result.productIds[i].qty}
                   </span>

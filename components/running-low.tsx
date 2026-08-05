@@ -34,8 +34,13 @@ export function RunningLow() {
               className="rounded-xl border border-amber-200 bg-white p-4"
             >
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-xl">
-                  <span aria-hidden>{product.image}</span>
+                <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-[#f5f5f7] text-xl">
+                  {product.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={product.imageUrl} alt={product.name} className="h-full w-full object-contain p-1" />
+                  ) : (
+                    <span aria-hidden>{product.image}</span>
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">

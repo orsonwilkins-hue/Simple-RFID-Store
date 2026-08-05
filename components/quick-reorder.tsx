@@ -55,8 +55,13 @@ export function QuickReorder() {
             key={product.id}
             className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"
           >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-2xl">
-              <span aria-hidden>{product.image}</span>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#f5f5f7] text-2xl">
+              {product.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={product.imageUrl} alt={product.name} className="h-full w-full object-contain p-1" />
+              ) : (
+                <span aria-hidden>{product.image}</span>
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-ink">

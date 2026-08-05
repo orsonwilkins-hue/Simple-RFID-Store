@@ -11,7 +11,18 @@ interface CheckoutBody {
   items: { productId: string; qty: number }[];
   method: PaymentMethod;
   shippingCents?: number;
+  shippingRate?: { rateId?: string; carrier?: string; service?: string };
   promoCode?: string;
+  email?: string;
+  shipping?: {
+    name?: string;
+    street1?: string;
+    street2?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  };
 }
 
 const CARD_SURCHARGE_RATE = 0.03;
@@ -76,10 +87,21 @@ export async function POST(req: Request) {
     qty: 1,
   });
 
+  // Payment-method TYPE chosen on our page (not the card details). Card carries a
+  // 3% processing fee; ACH/bank does not. Recompute server-side, never trust client.
   const method: PaymentMethod =
-    body.method === "card" || body.method === "wire" ? body.method : "ach";
+    body.method === "ach" || body.method === "wire" ? body.method : "card";
+
+  // Re-validate any promo code on the server (never trust a client-sent discount).
+  const promo = validatePromo(body.promoCode ?? "", subtotalCents);
+
+  // 3% card fee on the post-discount goods total (card only).
+  const discountedSubtotal = Math.max(
+    0,
+    subtotalCents - (promo.valid ? promo.discountCents : 0),
+  );
   const surchargeCents =
-    method === "card" ? Math.round(subtotalCents * CARD_SURCHARGE_RATE) : 0;
+    method === "card" ? Math.round(discountedSubtotal * CARD_SURCHARGE_RATE) : 0;
   if (surchargeCents > 0) {
     lines.push({
       name: "Credit card processing fee (3%)",
@@ -88,10 +110,26 @@ export async function POST(req: Request) {
     });
   }
 
-  // Re-validate any promo code on the server (never trust a client-sent discount).
-  const promo = validatePromo(body.promoCode ?? "", subtotalCents);
-
   const baseUrl = serverConfig.app.baseUrl;
+
+  // Contact + shipping carried in metadata so the webhook can build a real order
+  // (retires the SAMPLE_USER/placeholder-address fallback). Kept as short scalar
+  // keys — each Stripe metadata value caps at 500 chars.
+  const ship = body.shipping ?? {};
+  const email = (body.email ?? "").trim();
+  const shippingMeta: Record<string, string> = {
+    contact_email: email.slice(0, 200),
+    contact_name: (ship.name ?? "").slice(0, 200),
+    ship_street1: (ship.street1 ?? "").slice(0, 200),
+    ship_street2: (ship.street2 ?? "").slice(0, 200),
+    ship_city: (ship.city ?? "").slice(0, 100),
+    ship_state: (ship.state ?? "").slice(0, 50),
+    ship_zip: (ship.postalCode ?? "").slice(0, 20),
+    ship_country: (ship.country ?? "US").slice(0, 2),
+    ship_rate_id: (body.shippingRate?.rateId ?? "").slice(0, 200),
+    ship_carrier: (body.shippingRate?.carrier ?? "").slice(0, 100),
+    ship_service: (body.shippingRate?.service ?? "").slice(0, 100),
+  };
 
   try {
     const provider = getPaymentProvider();
@@ -100,13 +138,15 @@ export async function POST(req: Request) {
       method,
       discountCents: promo.valid ? promo.discountCents : 0,
       discountLabel: promo.label,
-      successUrl: `${baseUrl}/order/success`,
+      customerEmail: email || undefined,
+      successUrl: `${baseUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/checkout`,
       metadata: {
         selected_method: method,
         storefront_order_id: storefrontOrderId,
         items: itemsJson,
         shipping_cents: String(shippingCents),
+        ...shippingMeta,
       },
     });
     // For real Stripe we append the session id template so success can read it.

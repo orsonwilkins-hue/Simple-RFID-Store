@@ -27,6 +27,26 @@ export interface FulfillmentLine {
   stripePriceId?: string;
   /** Internal product model/reference, if known. */
   model?: string;
+  /** Product image URL, if known (dashboards display it on the line). */
+  imageUrl?: string;
+}
+
+/** Payment facts captured at checkout — carried neutrally, mapped per provider. */
+export interface FulfillmentPayment {
+  methodType?: string;
+  /** ISO timestamp the payment completed. */
+  completedAt?: string;
+  stripeCustomerId?: string;
+  stripePaymentIntentId?: string;
+  stripeCheckoutSessionId?: string;
+}
+
+/** The shipping rate the customer chose (from the ShippingProvider). */
+export interface FulfillmentSelectedRate {
+  rateId?: string;
+  carrier?: string;
+  service?: string;
+  amountCents?: number;
 }
 
 export interface FulfillmentShippingAddress {
@@ -43,11 +63,17 @@ export interface FulfillmentOrder {
   company: string;
   contactName: string;
   contactEmail: string;
+  contactPhone?: string;
   lines: FulfillmentLine[];
   subtotalCents: number;
   shippingCents: number;
   totalCents: number;
   shipping: FulfillmentShippingAddress;
+  payment?: FulfillmentPayment;
+  selectedRate?: FulfillmentSelectedRate;
+  /** Official Stripe invoice for this order (customer + our records). */
+  invoiceUrl?: string;
+  invoicePdfUrl?: string;
 }
 
 export interface FulfillmentResult {

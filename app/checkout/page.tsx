@@ -1,46 +1,104 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Landmark, CreditCard, Building2, Loader2, Truck } from "lucide-react";
+import {
+  Loader2,
+  Truck,
+  Mail,
+  MapPin,
+  Pencil,
+  CheckCircle2,
+  Lock,
+  Landmark,
+  CreditCard,
+} from "lucide-react";
 import { useCart } from "@/lib/cart-context";
 import { useCatalog } from "@/lib/catalog-context";
-import { SAMPLE_USER } from "@/lib/sample-data";
 import { addOrder } from "@/lib/orders";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { ShippingRate } from "@/lib/providers/types";
 
-type PayMethod = "ach" | "card" | "wire";
-
 const CARD_SURCHARGE_RATE = 0.03;
 
-const METHODS: {
-  key: PayMethod;
-  label: string;
-  hint: string;
-  icon: typeof Landmark;
-}[] = [
-  { key: "ach", label: "Bank account (ACH)", hint: "No fee · recommended", icon: Landmark },
-  { key: "card", label: "Credit card", hint: "+3% processing fee", icon: CreditCard },
-  { key: "wire", label: "Bank transfer / wire", hint: "For international", icon: Building2 },
-];
+interface Address {
+  name: string;
+  street1: string;
+  street2: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
+const EMPTY_ADDRESS: Address = {
+  name: "",
+  street1: "",
+  street2: "",
+  city: "",
+  state: "",
+  postalCode: "",
+  country: "US",
+};
+
+function addressComplete(a: Address): boolean {
+  return Boolean(a.street1 && a.city && a.state && a.postalCode);
+}
 
 export default function CheckoutPage() {
   const { items, subtotalCents, clear } = useCart();
   const { getProduct } = useCatalog();
-  const router = useRouter();
-  const [method, setMethod] = useState<PayMethod>("ach");
   const [loading, setLoading] = useState(false);
+  // Payment-method TYPE (not card details) — chosen here so the 3% card fee can be
+  // applied; the actual details are entered securely on Stripe's hosted page.
+  const [method, setMethod] = useState<"ach" | "card">("ach");
 
+  // ── Identity + shipping address ──────────────────────────────────────────
+  // Interim identity: the customer gives their email, we look them up in Stripe
+  // and prefill the address they used paying through the quote tool. SSO will later
+  // replace "type your email" with the logged-in user — same downstream flow.
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
+  const [lookup, setLookup] = useState<"idle" | "loading" | "found" | "none">(
+    "idle",
+  );
+  const [editingAddress, setEditingAddress] = useState(false);
+  // Confirmed = address is locked in and we can rate + pay against it.
+  const [addressConfirmed, setAddressConfirmed] = useState(false);
+
+  async function lookupCustomer() {
+    const e = email.trim();
+    if (!e.includes("@")) return;
+    setLookup("loading");
+    try {
+      const res = await fetch("/api/customer/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: e }),
+      });
+      const data = await res.json();
+      if (data.found && data.shipping?.postalCode) {
+        setAddress({ ...EMPTY_ADDRESS, ...data.shipping, name: data.name ?? data.shipping.name ?? "" });
+        setLookup("found");
+        setEditingAddress(false); // show "is this correct?" summary
+      } else {
+        setAddress((a) => ({ ...a, name: data.name ?? a.name }));
+        setLookup("none");
+        setEditingAddress(true); // show blank form
+      }
+    } catch {
+      setLookup("none");
+      setEditingAddress(true);
+    }
+  }
+
+  // ── Shipping rates (fetched once we have a confirmed destination) ─────────
   const [rates, setRates] = useState<ShippingRate[]>([]);
   const [rateIdx, setRateIdx] = useState(0);
-  const [ratesLoading, setRatesLoading] = useState(true);
+  const [ratesLoading, setRatesLoading] = useState(false);
 
-  // Fetch shipping options once we know the cart contents.
   useEffect(() => {
-    if (items.length === 0) {
-      setRatesLoading(false);
+    if (!addressConfirmed || items.length === 0 || !addressComplete(address)) {
       return;
     }
     let cancelled = false;
@@ -48,7 +106,7 @@ export default function CheckoutPage() {
     fetch("/api/shipping/rates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ items, to: address }),
     })
       .then((r) => r.json())
       .then((data) => {
@@ -62,7 +120,7 @@ export default function CheckoutPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length]);
+  }, [addressConfirmed, address.postalCode, address.state, address.city, items.length]);
 
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<{
@@ -77,13 +135,9 @@ export default function CheckoutPage() {
   const discountCents = promo?.valid ? promo.discountCents : 0;
   const { surchargeCents, totalCents } = useMemo(() => {
     const discountedSubtotal = Math.max(0, subtotalCents - discountCents);
-    const surcharge =
-      method === "card" ? Math.round(discountedSubtotal * CARD_SURCHARGE_RATE) : 0;
-    return {
-      surchargeCents: surcharge,
-      totalCents: discountedSubtotal + shippingCents + surcharge,
-    };
-  }, [subtotalCents, discountCents, method, shippingCents]);
+    const surcharge = method === "card" ? Math.round(discountedSubtotal * CARD_SURCHARGE_RATE) : 0;
+    return { surchargeCents: surcharge, totalCents: discountedSubtotal + shippingCents + surcharge };
+  }, [subtotalCents, discountCents, shippingCents, method]);
 
   async function applyPromo() {
     setPromoLoading(true);
@@ -113,6 +167,13 @@ export default function CheckoutPage() {
     );
   }
 
+  const canPay =
+    addressConfirmed &&
+    addressComplete(address) &&
+    !ratesLoading &&
+    rates.length > 0 &&
+    !loading;
+
   async function pay() {
     setLoading(true);
     try {
@@ -123,6 +184,15 @@ export default function CheckoutPage() {
           items,
           method,
           shippingCents,
+          shippingRate: rates[rateIdx]
+            ? {
+                rateId: rates[rateIdx].rateId,
+                carrier: rates[rateIdx].carrier,
+                service: rates[rateIdx].service,
+              }
+            : undefined,
+          email: email.trim(),
+          shipping: address,
           promoCode: promo?.valid ? promoInput : undefined,
         }),
       });
@@ -132,7 +202,7 @@ export default function CheckoutPage() {
           lines: items.map((i) => ({ productId: i.productId, qty: i.qty })),
           totalCents,
           method,
-          company: SAMPLE_USER.company,
+          company: address.name || email.trim() || "Storefront order",
         });
         if (data.mock) clear();
         window.location.href = data.url;
@@ -150,65 +220,175 @@ export default function CheckoutPage() {
       <div className="space-y-6 lg:col-span-2">
         <h1 className="text-2xl font-bold text-ink">Checkout</h1>
 
-        {/* Shipping address */}
+        {/* Email / identity */}
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 font-semibold text-ink">Ship to</h2>
-          <div className="text-sm text-ink-muted">
-            <p className="font-medium text-ink">{SAMPLE_USER.company}</p>
-            <p>{SAMPLE_USER.location}</p>
-            <p>1842 Market Street, Suite 200</p>
-            <p>Denver, CO 80202</p>
+          <h2 className="mb-3 flex items-center gap-2 font-semibold text-ink">
+            <Mail className="h-4 w-4 text-brand-600" /> Your email
+          </h2>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => lookup === "idle" && email.includes("@") && lookupCustomer()}
+              placeholder="you@company.com"
+              className="h-10 flex-1 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
+            />
+            <Button
+              variant="outline"
+              onClick={lookupCustomer}
+              disabled={!email.includes("@") || lookup === "loading"}
+            >
+              {lookup === "loading" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Checking…
+                </>
+              ) : (
+                "Continue"
+              )}
+            </Button>
           </div>
-        </section>
-
-        {/* Shipping options */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 font-semibold text-ink">Shipping method</h2>
-          {ratesLoading ? (
-            <p className="flex items-center gap-2 text-sm text-ink-muted">
-              <Loader2 className="h-4 w-4 animate-spin" /> Getting live rates…
+          {lookup === "found" && (
+            <p className="mt-2 flex items-center gap-1 text-xs text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" /> We found your saved shipping
+              address — please confirm it below.
             </p>
-          ) : (
-            <div className="space-y-2">
-              {rates.map((rate, i) => {
-                const active = rateIdx === i;
-                return (
-                  <button
-                    key={`${rate.carrier}-${rate.service}`}
-                    onClick={() => setRateIdx(i)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors",
-                      active
-                        ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600"
-                        : "border-slate-200 hover:bg-slate-50",
-                    )}
-                  >
-                    <Truck className="h-5 w-5 text-brand-700" />
-                    <span className="flex-1">
-                      <span className="block text-sm font-medium text-ink">
-                        {rate.carrier} · {rate.service}
-                      </span>
-                      <span className="block text-xs text-ink-subtle">
-                        {rate.estDays
-                          ? `Est. ${rate.estDays} business day${rate.estDays > 1 ? "s" : ""}`
-                          : "Delivery estimate at fulfillment"}
-                      </span>
-                    </span>
-                    <span className="text-sm font-medium text-ink">
-                      {formatMoney(rate.amountCents)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          )}
+          {lookup === "none" && (
+            <p className="mt-2 text-xs text-ink-subtle">
+              No saved address on file — enter where we should ship.
+            </p>
           )}
         </section>
 
-        {/* Payment */}
+        {/* Shipping address */}
+        {lookup !== "idle" && (
+          <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold text-ink">
+              <MapPin className="h-4 w-4 text-brand-600" /> Ship to
+            </h2>
+
+            {!editingAddress && addressComplete(address) ? (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-ink">
+                  {address.name && <p className="font-medium">{address.name}</p>}
+                  <p>{address.street1}</p>
+                  {address.street2 && <p>{address.street2}</p>}
+                  <p>
+                    {address.city}, {address.state} {address.postalCode}
+                  </p>
+                  <p>{address.country}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!addressConfirmed && (
+                    <Button onClick={() => setAddressConfirmed(true)}>
+                      <CheckCircle2 className="h-4 w-4" /> Yes, ship here
+                    </Button>
+                  )}
+                  {addressConfirmed && (
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4" /> Shipping here
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setEditingAddress(true);
+                      setAddressConfirmed(false);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" /> Use a different address
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <AddressForm address={address} onChange={setAddress} />
+                <Button
+                  onClick={() => {
+                    if (addressComplete(address)) {
+                      setEditingAddress(false);
+                      setAddressConfirmed(true);
+                    }
+                  }}
+                  disabled={!addressComplete(address)}
+                >
+                  Use this address
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Shipping options */}
+        {addressConfirmed && (
+          <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="mb-3 font-semibold text-ink">Shipping method</h2>
+            {ratesLoading ? (
+              <p className="flex items-center gap-2 text-sm text-ink-muted">
+                <Loader2 className="h-4 w-4 animate-spin" /> Getting live rates…
+              </p>
+            ) : rates.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                No rates returned for this address. Double-check it above, or{" "}
+                <button
+                  className="font-medium text-brand-700 hover:underline"
+                  onClick={() => {
+                    setEditingAddress(true);
+                    setAddressConfirmed(false);
+                  }}
+                >
+                  edit the address
+                </button>
+                .
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {rates.map((rate, i) => {
+                  const active = rateIdx === i;
+                  return (
+                    <button
+                      key={rate.rateId ?? `${rate.carrier}-${rate.service}`}
+                      onClick={() => setRateIdx(i)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors",
+                        active
+                          ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600"
+                          : "border-slate-200 hover:bg-slate-50",
+                      )}
+                    >
+                      <Truck className="h-5 w-5 text-brand-700" />
+                      <span className="flex-1">
+                        <span className="block text-sm font-medium text-ink">
+                          {rate.carrier} · {rate.service}
+                        </span>
+                        <span className="block text-xs text-ink-subtle">
+                          {rate.estDays
+                            ? `Est. ${rate.estDays} business day${rate.estDays > 1 ? "s" : ""}`
+                            : "Delivery estimate at fulfillment"}
+                        </span>
+                      </span>
+                      <span className="text-sm font-medium text-ink">
+                        {formatMoney(rate.amountCents)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Payment method type — details entered securely on Stripe */}
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="mb-3 font-semibold text-ink">Payment method</h2>
           <div className="space-y-2">
-            {METHODS.map((m) => {
+            {(
+              [
+                { key: "ach", label: "Bank account (ACH)", hint: "No processing fee · recommended", icon: Landmark },
+                { key: "card", label: "Credit card", hint: "+3% processing fee", icon: CreditCard },
+              ] as const
+            ).map((m) => {
               const Icon = m.icon;
               const active = method === m.key;
               return (
@@ -224,9 +404,7 @@ export default function CheckoutPage() {
                 >
                   <Icon className="h-5 w-5 text-brand-700" />
                   <span className="flex-1">
-                    <span className="block text-sm font-medium text-ink">
-                      {m.label}
-                    </span>
+                    <span className="block text-sm font-medium text-ink">{m.label}</span>
                     <span className="block text-xs text-ink-subtle">{m.hint}</span>
                   </span>
                   <span
@@ -239,6 +417,11 @@ export default function CheckoutPage() {
               );
             })}
           </div>
+          <p className="mt-3 flex items-start gap-2 text-xs text-ink-subtle">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
+            You&apos;ll enter your {method === "card" ? "card" : "bank"} details securely on
+            Stripe&apos;s checkout page. An official invoice is generated for every order.
+          </p>
         </section>
       </div>
 
@@ -307,7 +490,9 @@ export default function CheckoutPage() {
             <div className="flex justify-between">
               <dt className="text-ink-muted">Shipping</dt>
               <dd className="text-ink">
-                {shippingCents ? formatMoney(shippingCents) : "—"}
+                {addressConfirmed && shippingCents
+                  ? formatMoney(shippingCents)
+                  : "—"}
               </dd>
             </div>
             {surchargeCents > 0 && (
@@ -321,16 +506,13 @@ export default function CheckoutPage() {
               <dd>{formatMoney(totalCents)}</dd>
             </div>
           </dl>
-          <Button
-            size="lg"
-            className="mt-5 w-full"
-            onClick={pay}
-            disabled={loading || ratesLoading}
-          >
+          <Button size="lg" className="mt-5 w-full" onClick={pay} disabled={!canPay}>
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" /> Redirecting…
               </>
+            ) : !addressConfirmed ? (
+              <>Add a shipping address</>
             ) : (
               <>Pay {formatMoney(totalCents)}</>
             )}
@@ -340,6 +522,32 @@ export default function CheckoutPage() {
           </p>
         </div>
       </aside>
+    </div>
+  );
+}
+
+/* ── Address form ──────────────────────────────────────────────────────────── */
+
+function AddressForm({
+  address,
+  onChange,
+}: {
+  address: Address;
+  onChange: (a: Address) => void;
+}) {
+  const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    onChange({ ...address, [k]: e.target.value });
+  const field =
+    "h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100";
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <input className={cn(field, "col-span-2")} placeholder="Full name" value={address.name} onChange={set("name")} />
+      <input className={cn(field, "col-span-2")} placeholder="Street address" value={address.street1} onChange={set("street1")} />
+      <input className={cn(field, "col-span-2")} placeholder="Apt, suite, etc. (optional)" value={address.street2} onChange={set("street2")} />
+      <input className={field} placeholder="City" value={address.city} onChange={set("city")} />
+      <input className={field} placeholder="State" value={address.state} onChange={set("state")} />
+      <input className={field} placeholder="ZIP / postal code" value={address.postalCode} onChange={set("postalCode")} />
+      <input className={field} placeholder="Country" value={address.country} onChange={set("country")} />
     </div>
   );
 }

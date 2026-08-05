@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { serverConfig } from "@/lib/config";
 import { getCatalogProduct } from "@/lib/catalog";
-import { getFulfillmentProvider } from "@/lib/providers";
-import { SAMPLE_USER } from "@/lib/sample-data";
-import type { FulfillmentLine } from "@/lib/providers/fulfillment/types";
+import { getFulfillmentProvider, getOrderNotifier } from "@/lib/providers";
+import type { FulfillmentLine, FulfillmentOrder } from "@/lib/providers/fulfillment/types";
 
 export const runtime = "nodejs";
 
@@ -16,18 +15,24 @@ export const runtime = "nodejs";
  * FulfillmentProvider (Base44 today; mock when no Base44 creds). This is the
  * payment-confirmed → fulfillment-intake hop.
  *
- * NOTE: customer + shipping are still a placeholder (SAMPLE_USER + a fixed
- * address) until the account/auth foundation exists. Catalog data (names, prices,
- * Stripe ids, fulfillment buckets) is real.
+ * Contact + shipping come from the checkout metadata (the address the customer
+ * confirmed at checkout, prefilled from their saved Stripe details). Stripe's own
+ * collected shipping/customer details are used as a fallback.
  */
 
-const PLACEHOLDER_SHIPPING = {
-  address: "1842 Market Street, Suite 200",
-  city: "Denver",
-  state: "CO",
-  postalCode: "80202",
-  country: "US",
-};
+function shippingFromSession(session: Stripe.Checkout.Session) {
+  const md = session.metadata ?? {};
+  const details = session.customer_details;
+  const line1 = md.ship_street1 || details?.address?.line1 || "";
+  const line2 = md.ship_street2 || details?.address?.line2 || "";
+  return {
+    address: [line1, line2].filter(Boolean).join(", "),
+    city: md.ship_city || details?.address?.city || "",
+    state: md.ship_state || details?.address?.state || "",
+    postalCode: md.ship_zip || details?.address?.postal_code || "",
+    country: md.ship_country || details?.address?.country || "US",
+  };
+}
 
 async function pushOrderFromSession(session: Stripe.Checkout.Session) {
   const md = session.metadata ?? {};
@@ -58,6 +63,7 @@ async function pushOrderFromSession(session: Stripe.Checkout.Session) {
       unitAmountCents: product.priceCents,
       stripeProductId: product.stripeProductId,
       stripePriceId: product.stripePriceId,
+      imageUrl: product.imageUrl,
     });
   }
   if (lines.length === 0) {
@@ -68,18 +74,63 @@ async function pushOrderFromSession(session: Stripe.Checkout.Session) {
   const shippingCents = Number(md.shipping_cents ?? 0) || 0;
   const totalCents = session.amount_total ?? subtotalCents + shippingCents;
 
-  const provider = getFulfillmentProvider();
-  const result = await provider.pushOrder({
+  const contactName =
+    md.contact_name || session.customer_details?.name || "Storefront customer";
+  const contactEmail =
+    md.contact_email || session.customer_details?.email || "";
+  const contactPhone = session.customer_details?.phone ?? undefined;
+
+  const idOf = (v: string | { id: string } | null | undefined) =>
+    typeof v === "string" ? v : (v?.id ?? undefined);
+
+  // Official invoice (invoice_creation is enabled on the session). Retrieve its
+  // downloadable links so we can attach them to the order for our records.
+  let invoiceUrl: string | undefined;
+  let invoicePdfUrl: string | undefined;
+  const invoiceId = idOf(session.invoice);
+  if (invoiceId && serverConfig.stripe.enabled) {
+    try {
+      const stripe = new Stripe(serverConfig.stripe.secretKey);
+      const inv = await stripe.invoices.retrieve(invoiceId);
+      invoiceUrl = inv.hosted_invoice_url ?? undefined;
+      invoicePdfUrl = inv.invoice_pdf ?? undefined;
+    } catch (err) {
+      console.warn("[fulfillment] could not retrieve invoice:", (err as Error).message);
+    }
+  }
+
+  const order: FulfillmentOrder = {
     storefrontOrderId,
-    company: SAMPLE_USER.company,
-    contactName: SAMPLE_USER.name,
-    contactEmail: SAMPLE_USER.email,
+    company: contactName,
+    contactName,
+    contactEmail,
+    contactPhone,
     lines,
     subtotalCents,
     shippingCents,
     totalCents,
-    shipping: PLACEHOLDER_SHIPPING,
-  });
+    shipping: shippingFromSession(session),
+    payment: {
+      methodType: session.payment_method_types?.[0] ?? "card",
+      completedAt: new Date().toISOString(),
+      stripeCustomerId: idOf(session.customer),
+      stripePaymentIntentId: idOf(session.payment_intent),
+      stripeCheckoutSessionId: session.id,
+    },
+    selectedRate: md.ship_rate_id
+      ? {
+          rateId: md.ship_rate_id,
+          carrier: md.ship_carrier,
+          service: md.ship_service,
+          amountCents: shippingCents,
+        }
+      : undefined,
+    invoiceUrl,
+    invoicePdfUrl,
+  };
+
+  const provider = getFulfillmentProvider();
+  const result = await provider.pushOrder(order);
 
   if (result.ok) {
     console.log(
@@ -89,6 +140,9 @@ async function pushOrderFromSession(session: Stripe.Checkout.Session) {
   } else {
     console.error(`❌ [fulfillment:${provider.name}] ${storefrontOrderId}: ${result.error}`);
   }
+
+  // Alert the team in Slack (best-effort; never blocks the order).
+  await getOrderNotifier().notifyNewOrder(order);
 }
 
 export async function POST(req: Request) {

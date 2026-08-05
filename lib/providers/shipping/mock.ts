@@ -1,4 +1,5 @@
 import type {
+  ShippingDestination,
   CartLine,
   ShippingProvider,
   ShippingRate,
@@ -13,7 +14,7 @@ import type {
 export class MockShippingProvider implements ShippingProvider {
   readonly name = "mock";
 
-  async getRates(input: { toPostalCode: string; lines: CartLine[] }): Promise<
+  async getRates(input: { to: ShippingDestination; lines: CartLine[] }): Promise<
     ShippingRate[]
   > {
     const units = input.lines.reduce((sum, l) => sum + l.qty, 0);

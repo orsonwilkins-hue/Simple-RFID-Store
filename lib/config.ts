@@ -36,6 +36,30 @@ export const serverConfig = {
   },
   shipping: {
     shippoToken: optional("SHIPPO_API_TOKEN"),
+    // Ship-FROM origin. Shippo's API doesn't expose which saved address is the
+    // "default sender" (the flag comes back null), so we source it here — seeded
+    // to match the Simple RFID default sender in the Shippo dashboard. Override
+    // via env if the warehouse address ever changes.
+    from: {
+      name: optional("SHIPPO_FROM_NAME") || "Simple RFID",
+      company: optional("SHIPPO_FROM_COMPANY") || "Simple RFID",
+      street1: optional("SHIPPO_FROM_STREET1") || "766 N 2860 E Suite 101",
+      city: optional("SHIPPO_FROM_CITY") || "St. George",
+      state: optional("SHIPPO_FROM_STATE") || "UT",
+      zip: optional("SHIPPO_FROM_ZIP") || "84790",
+      country: optional("SHIPPO_FROM_COUNTRY") || "US",
+      phone: optional("SHIPPO_FROM_PHONE") || "",
+    },
+    // Parcel estimate for rating. We don't have reliable per-product weights, so
+    // weight = base + perItem × units. Tunable via env; refine once products carry
+    // real shipping weights.
+    parcel: {
+      baseOunces: Number(optional("SHIPPO_BASE_WEIGHT_OZ")) || 6,
+      perItemOunces: Number(optional("SHIPPO_ITEM_WEIGHT_OZ")) || 8,
+      lengthIn: Number(optional("SHIPPO_BOX_L_IN")) || 10,
+      widthIn: Number(optional("SHIPPO_BOX_W_IN")) || 8,
+      heightIn: Number(optional("SHIPPO_BOX_H_IN")) || 6,
+    },
     /** When false, the mock shipping provider is used. */
     get enabled() {
       return Boolean(this.shippoToken);
@@ -65,6 +89,16 @@ export const serverConfig = {
     /** When false, the mock read-provider is used (sample data, badged as such). */
     get enabled() {
       return Boolean(this.apiKey);
+    },
+  },
+  // Slack order notifications — the store's own "Store Order Notifications" app
+  // (isolated from the quote tool's Slack app). Posts to the orders channel.
+  slack: {
+    botToken: optional("SLACK_BOT_TOKEN"),
+    ordersChannel: optional("SLACK_ORDERS_CHANNEL") || "#orders",
+    /** When false, the mock notifier is used (logs only). */
+    get enabled() {
+      return Boolean(this.botToken);
     },
   },
   app: {

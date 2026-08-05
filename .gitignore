@@ -13,6 +13,9 @@ next-env.d.ts
 
 # misc
 .DS_Store
+
+# local scratch logs (dev server / stripe listener)
+.tmp_*
 *.pem
 
 # macOS sidecar files (this project is developed from an external SSD that

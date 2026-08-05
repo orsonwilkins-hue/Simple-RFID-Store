@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClearCartOnMount } from "@/components/clear-cart-on-mount";
+import { InvoiceDownload } from "@/components/invoice-download";
 
 export default function OrderSuccessPage({
   searchParams,
@@ -39,9 +40,12 @@ export default function OrderSuccessPage({
         </div>
       </div>
 
+      {!isMock && searchParams.session_id && (
+        <InvoiceDownload sessionId={searchParams.session_id} />
+      )}
+
       <p className="mt-4 text-xs text-ink-subtle">
-        In the real flow this order would land in your existing fulfillment
-        dashboard for the team to pack &amp; ship.
+        A copy of your official invoice is also emailed to you for your records.
       </p>
 
       <div className="mt-6 flex justify-center gap-3">

@@ -29,6 +29,8 @@ export interface CreateCheckoutInput {
   /** Optional order-level discount (validated server-side before reaching here). */
   discountCents?: number;
   discountLabel?: string;
+  /** Prefills the hosted checkout + associates the payment with this customer. */
+  customerEmail?: string;
   metadata?: Record<string, string>;
 }
 
@@ -44,12 +46,26 @@ export interface ShippingRate {
   service: string;
   amountCents: number;
   estDays?: number;
+  /** Provider-native rate id (e.g. Shippo rate object_id) for buying the label later. */
+  rateId?: string;
+}
+
+/** A shipping destination. Full address enables accurate live rating; postalCode
+ * alone still works for a rough estimate. */
+export interface ShippingDestination {
+  name?: string;
+  street1?: string;
+  street2?: string;
+  city?: string;
+  state?: string;
+  postalCode: string;
+  country?: string;
 }
 
 export interface ShippingProvider {
   readonly name: string;
   getRates(input: {
-    toPostalCode: string;
+    to: ShippingDestination;
     lines: CartLine[];
   }): Promise<ShippingRate[]>;
 }

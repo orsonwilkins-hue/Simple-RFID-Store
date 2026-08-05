@@ -44,29 +44,71 @@ export class Base44FulfillmentProvider implements FulfillmentProvider {
     };
   }
 
+  /**
+   * Map a line to the dashboard's item shape. Hardware (readers/printers) key their
+   * display off `model` + `name` + `image`; consumables (labels/ribbons) key off
+   * `type`. All buckets require quantity + unit_price (dollars) + Stripe ids, which
+   * the dashboard uses for financial calc. Matches a real quote-tool order item.
+   */
   private toLineItem(line: FulfillmentOrder["lines"][number]) {
-    return {
-      name: line.name,
-      sku: line.sku ?? "",
+    const base = {
       quantity: line.qty,
       unit_price: line.unitAmountCents / 100,
       stripe_product_id: line.stripeProductId ?? "",
       stripe_price_id: line.stripePriceId ?? "",
-      model: line.model ?? "",
+      name: line.name,
+      sku: line.sku ?? "",
+      // Real product photo on every line so the dashboard can show it (not just an icon).
+      image: line.imageUrl ?? "",
     };
+    if (line.kind === "reader" || line.kind === "printer") {
+      return { ...base, model: line.model || line.stripeProductId || "" };
+    }
+    // label / ribbon
+    return { ...base, type: line.name };
   }
 
-  /** Split lines into the dashboard's typed buckets within a single location. */
+  /**
+   * A single location holding the typed line buckets AND the ship-to address.
+   * Real paid orders carry the destination on the location (shipping_option
+   * "to_location"), which is what the fulfillment view reads — so store orders
+   * slot in identically.
+   */
   private toLocation(order: FulfillmentOrder) {
     const bucket = (kind: string) =>
       order.lines.filter((l) => l.kind === kind).map((l) => this.toLineItem(l));
+    const s = order.shipping;
     return {
       name: "Storefront order",
+      type: "store",
+      address: s.address,
+      address_line_2: "",
+      city: s.city,
+      state: s.state,
+      postal_code: s.postalCode,
+      country: s.country ?? "US",
+      contact_email: order.contactEmail,
+      contact_phone: order.contactPhone ?? "",
+      shipping_option: "to_location",
+      selected_shipping_rate: order.selectedRate
+        ? {
+            object_id: order.selectedRate.rateId ?? "",
+            provider: order.selectedRate.carrier ?? "",
+            servicelevel: { name: order.selectedRate.service ?? "" },
+            amount: String((order.selectedRate.amountCents ?? order.shippingCents) / 100),
+          }
+        : null,
       readers: bucket("reader"),
       printers: bucket("printer"),
       labels: bucket("label"),
       ribbons: bucket("ribbon"),
     };
+  }
+
+  private sumKindCents(order: FulfillmentOrder, kinds: string[]): number {
+    return order.lines
+      .filter((l) => kinds.includes(l.kind))
+      .reduce((sum, l) => sum + l.unitAmountCents * l.qty, 0);
   }
 
   async pushOrder(order: FulfillmentOrder): Promise<FulfillmentResult> {
@@ -82,20 +124,54 @@ export class Base44FulfillmentProvider implements FulfillmentProvider {
       /* fail open — still attempt the create below */
     }
 
+    const toDollars = (cents: number) => Math.round(cents) / 100;
+    const hardwareCents = this.sumKindCents(order, ["reader", "printer"]);
+    const consumablesCents = this.sumKindCents(order, ["label", "ribbon"]);
+
     const payload = {
       company_name: order.company,
       contact_name: order.contactName,
       contact_email: order.contactEmail,
+      contact_phone: order.contactPhone ?? "",
+      // "New Orders" queue = status ≠ draft AND fulfillment_status = pending.
       status: "processing",
       fulfillment_status: "pending",
-      total_one_time: order.totalCents / 100,
-      hardware_total: order.subtotalCents / 100,
+      payment_option: "full",
+      number_of_locations: 1,
+
+      // Financials — mirror a real paid quote-tool order so the dashboard's totals
+      // (it reads `final_total_paid` + the `final_*` breakdown) match what was paid.
+      total_one_time: toDollars(hardwareCents + consumablesCents),
+      hardware_total: toDollars(hardwareCents),
+      shipping_cost: toDollars(order.shippingCents),
+      final_hardware_total: toDollars(hardwareCents),
+      final_labels_total: toDollars(consumablesCents),
+      final_processing_fee: 0,
+      final_setup_fee: 0,
+      final_software_first_period: 0,
+      final_shipping_cost: toDollars(order.shippingCents),
+      final_total_paid: toDollars(order.totalCents),
+
       locations: [this.toLocation(order)],
+
+      // Top-level shipping (kept alongside the location-level address).
       shipping_address: order.shipping.address,
       shipping_city: order.shipping.city,
       shipping_state: order.shipping.state,
       shipping_postal_code: order.shipping.postalCode,
       shipping_country: order.shipping.country ?? "US",
+
+      // Payment + Stripe linkage (parity with quote orders).
+      payment_method_type: order.payment?.methodType ?? "card",
+      payment_completed_at: order.payment?.completedAt ?? null,
+      stripe_customer_id: order.payment?.stripeCustomerId ?? null,
+      stripe_payment_intent_id: order.payment?.stripePaymentIntentId ?? null,
+      stripe_checkout_session_id: order.payment?.stripeCheckoutSessionId ?? null,
+
+      // Official invoice — for our records in the admin view (and the customer's).
+      invoice_url: order.invoiceUrl ?? null,
+      invoice_pdf: order.invoicePdfUrl ?? null,
+
       source: this.source,
       storefront_order_id: order.storefrontOrderId,
     };

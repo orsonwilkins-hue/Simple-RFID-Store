@@ -29,11 +29,15 @@ export class StripePaymentProvider implements PaymentProvider {
       discounts = [{ coupon: coupon.id }];
     }
 
+    // The customer picks the payment-method TYPE on our page (so we can apply the
+    // card fee), then enters the actual details securely on Stripe's hosted page.
+    // Restrict Stripe to the chosen type: card → card; ach → US bank (no fee).
+    const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
+      input.method === "ach" ? ["us_bank_account"] : ["card"];
+
     const session = await this.stripe.checkout.sessions.create({
       mode: "payment",
-      // Prototype uses card (works with Stripe test cards). The chosen method is
-      // recorded in metadata; ACH/wire get wired properly in Phase 3.
-      payment_method_types: ["card"],
+      payment_method_types: paymentMethodTypes,
       line_items: input.lines.map((l) => ({
         quantity: l.qty,
         price_data: {
@@ -43,6 +47,12 @@ export class StripePaymentProvider implements PaymentProvider {
         },
       })),
       discounts,
+      // Generate an official, downloadable invoice for every purchase — the
+      // customer gets it for their records and it lives in our Stripe account too.
+      invoice_creation: { enabled: true },
+      // Prefill + associate the payment with this customer (so Stripe keeps their
+      // details on file — the basis for "recognise a returning customer" later).
+      customer_email: input.customerEmail || undefined,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
       metadata: input.metadata,

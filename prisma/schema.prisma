@@ -1,0 +1,148 @@
+// Simple RFID Store — database schema (Prisma + Postgres).
+//
+// DB-agnostic: connection comes from DATABASE_URL, so the store runs on a Neon dev
+// database now and the devs' managed Postgres later with no code change.
+//
+// This is the store's OWN system of record (accounts, users, roles, orders). It is
+// intentionally separate from Base44 (fulfillment dashboard) and from SimpleRFID
+// (physical inventory). Order persistence moves here off browser localStorage.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Identity & accounts ──────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN // can approve orders + manage the account
+  BUYER // can place orders (may require approval)
+  TECHNICIAN // can view / place limited orders
+}
+
+/// A business customer (company). Multiple users belong to one account.
+model Account {
+  id                   String   @id @default(cuid())
+  companyName          String
+  /// Link to the customer's SimpleRFID account (for locations/equipment/inventory).
+  simpleRfidCustomerId String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  users  User[]
+  orders Order[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  /// bcrypt hash — never the raw password. Null once SSO-only.
+  passwordHash String?
+  name         String?
+  role         UserRole @default(BUYER)
+
+  accountId String?
+  account   Account? @relation(fields: [accountId], references: [id])
+
+  /// Ties the user to their saved Stripe customer (address prefill, saved cards).
+  stripeCustomerId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions     Session[]
+  ordersPlaced Order[]   @relation("PlacedBy")
+  ordersApproved Order[] @relation("ApprovedBy")
+}
+
+/// Server-side session (httpOnly cookie holds the id). Swappable for SSO later.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ── Orders ───────────────────────────────────────────────────────────────────
+
+enum OrderStatus {
+  PENDING_APPROVAL // buyer submitted; awaits admin approval (B2B approval flow)
+  APPROVED // approved, ready to pay / paid
+  PROCESSING // paid, in the fulfillment queue
+  FULFILLED // shipped
+  CANCELLED
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  /// Our human-facing id (e.g. SR-...), also used for fulfillment idempotency.
+  storefrontOrderId String      @unique
+  status            OrderStatus @default(PROCESSING)
+
+  accountId String?
+  account   Account? @relation(fields: [accountId], references: [id])
+
+  placedById String?
+  placedBy   User?   @relation("PlacedBy", fields: [placedById], references: [id])
+
+  approvedById String?
+  approvedBy   User?   @relation("ApprovedBy", fields: [approvedById], references: [id])
+
+  contactName  String
+  contactEmail String
+  contactPhone String?
+
+  subtotalCents Int
+  shippingCents Int
+  totalCents    Int
+  paymentMethod String?
+
+  shipName       String?
+  shipStreet1    String?
+  shipStreet2    String?
+  shipCity       String?
+  shipState      String?
+  shipPostalCode String?
+  shipCountry    String?
+
+  stripeCustomerId        String?
+  stripePaymentIntentId   String?
+  stripeCheckoutSessionId String?
+  invoiceUrl              String?
+  invoicePdfUrl           String?
+
+  shippingCarrier String?
+  shippingService String?
+  shippingRateId  String?
+
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([accountId])
+  @@index([status])
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  stripeProductId String?
+  stripePriceId   String?
+  name            String
+  sku             String?
+  /// reader | printer | label | ribbon
+  kind            String
+  qty             Int
+  unitAmountCents Int
+  imageUrl        String?
+}

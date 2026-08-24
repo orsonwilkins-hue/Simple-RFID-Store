@@ -101,8 +101,29 @@ export const serverConfig = {
       return Boolean(this.botToken);
     },
   },
+  // SimpleRFID SSO (OIDC). "Log in with SimpleRFID" — PKCE public client (no secret).
+  // Identity + roles + StorePermission claims come from the token; see the Store
+  // Permissions Usage Guide.
+  oidc: {
+    issuer: optional("SIMPLERFID_OIDC_ISSUER") || "https://identity.simplerfid.com",
+    clientId: optional("SIMPLERFID_OIDC_CLIENT_ID"),
+    redirectUri:
+      optional("SIMPLERFID_OIDC_REDIRECT_URI") ||
+      "http://localhost:5000/authentication/signin-callback",
+    postLogoutRedirectUri:
+      optional("SIMPLERFID_OIDC_POST_LOGOUT_REDIRECT_URI") ||
+      "http://localhost:5000/authentication/signout-callback",
+    scopes:
+      optional("SIMPLERFID_OIDC_SCOPES") ||
+      "openid profile email offline_access roles identity.api",
+    sessionSecret: optional("AUTH_SESSION_SECRET"),
+    /** When false, the "Log in with SimpleRFID" flow is disabled (no client id/secret). */
+    get enabled() {
+      return Boolean(this.clientId && this.sessionSecret);
+    },
+  },
   app: {
-    baseUrl: optional("NEXT_PUBLIC_BASE_URL") || "http://localhost:3000",
+    baseUrl: optional("NEXT_PUBLIC_BASE_URL") || "http://localhost:5000",
   },
 };
 

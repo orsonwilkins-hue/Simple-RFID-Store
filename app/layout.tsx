@@ -10,6 +10,7 @@ const poppins = Poppins({
   display: "swap",
 });
 import { CartProvider } from "@/lib/cart-context";
+import { AuthProvider } from "@/lib/auth-context";
 import { SiteHeader } from "@/components/site-header";
 import { MobileNav } from "@/components/mobile-nav";
 import { PrototypeBanner } from "@/components/prototype-banner";
@@ -31,6 +32,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={poppins.variable}>
       <body>
+        <AuthProvider>
         <CatalogProvider>
           <CartProvider>
             <PrototypeBanner stripeEnabled={stripeEnabled} />
@@ -51,6 +53,7 @@ export default function RootLayout({
             <MobileNav />
           </CartProvider>
         </CatalogProvider>
+        </AuthProvider>
       </body>
     </html>
   );

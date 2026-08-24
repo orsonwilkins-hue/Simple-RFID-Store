@@ -7,7 +7,6 @@ import {
   Repeat,
   FileText,
   Users,
-  Download,
   Phone,
   MapPin,
   Printer,
@@ -23,6 +22,7 @@ import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
+import { useAuth } from "@/lib/auth-context";
 import { useOrders } from "@/lib/orders";
 import {
   useSubscriptions,
@@ -92,6 +92,7 @@ function useAccountData() {
 export default function AccountPage() {
   const [tab, setTab] = useState<Tab>("orders");
   const { data, loading } = useAccountData();
+  const { user, loading: authLoading, ssoEnabled } = useAuth();
 
   const connected = data?.connected ?? false;
   const primary = data?.locations?.[0];
@@ -124,6 +125,41 @@ export default function AccountPage() {
             )}
           </Badge>
         </div>
+
+        {/* Signed-in identity + permissions (from SimpleRFID SSO) */}
+        {!authLoading && ssoEnabled && (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            {user ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <span className="text-ink">
+                  Signed in as <span className="font-semibold">{user.name}</span>
+                  {user.email ? ` · ${user.email}` : ""}
+                </span>
+                {user.isAdmin ? (
+                  <Badge tone="brand">Admin · full access</Badge>
+                ) : user.permissions.length > 0 ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-ink-muted">Permissions:</span>
+                    {user.permissions.map((p) => (
+                      <Badge key={p} tone="green">
+                        {p}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <Badge tone="amber">View-only (no store permissions assigned)</Badge>
+                )}
+              </div>
+            ) : (
+              <a
+                href="/authentication/login"
+                className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              >
+                Log in with SimpleRFID
+              </a>
+            )}
+          </div>
+        )}
       </header>
 
       <div className="flex flex-wrap gap-2">
@@ -296,6 +332,22 @@ function OrdersTab() {
     router.push("/cart");
   }
 
+  if (placed.length === 0 && pastOrders.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-card">
+        <Package className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+        <p className="font-medium text-ink">No orders yet</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Orders you place will appear here. Persistent order history arrives with
+          your account database.
+        </p>
+        <Button className="mt-4" onClick={() => router.push("/products")}>
+          Browse products
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {placed.length > 0 && (
@@ -379,6 +431,19 @@ function SubscriptionsTab() {
     ) {
       cancelSubscription(id);
     }
+  }
+
+  if (subs.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-card">
+        <Repeat className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+        <p className="font-medium text-ink">No subscriptions yet</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Subscribe to a consumable from any product page to have it auto-ship. Your
+          active subscriptions will show here.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -469,39 +534,14 @@ function SubscriptionsTab() {
 }
 
 function InvoicesTab() {
-  const { products } = useCatalog();
-  const pastOrders = deriveUsualOrders(products);
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
-      <table className="w-full min-w-[28rem] text-sm">
-        <thead className="bg-slate-50 text-left text-ink-muted">
-          <tr>
-            <th className="px-5 py-3 font-medium">Invoice</th>
-            <th className="px-5 py-3 font-medium">Date</th>
-            <th className="px-5 py-3 font-medium">Amount</th>
-            <th className="px-5 py-3 font-medium text-right">Receipt</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {pastOrders.map((order) => (
-            <tr key={order.id}>
-              <td className="px-5 py-3 font-medium text-ink">
-                INV-{order.id.replace("SR-", "")}
-              </td>
-              <td className="px-5 py-3 text-ink-muted">{order.date}</td>
-              <td className="px-5 py-3 text-ink">{formatMoney(order.totalCents)}</td>
-              <td className="px-5 py-3 text-right">
-                <button className="inline-flex items-center gap-1 text-brand-700 hover:underline">
-                  <Download className="h-4 w-4" /> PDF
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="px-5 py-3 text-xs text-ink-subtle">
-        Tax-compliant invoices come from QuickBooks in Phase 3 — these are sample
-        rows.
+    <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-card">
+      <FileText className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+      <p className="font-medium text-ink">No invoices yet</p>
+      <p className="mt-1 text-sm text-ink-muted">
+        Every order generates an official invoice you can download — it appears on
+        your order confirmation and is emailed to you. Once order history is
+        persisted, all your invoices will be listed here.
       </p>
     </div>
   );

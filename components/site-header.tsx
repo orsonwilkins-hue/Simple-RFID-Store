@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, User } from "lucide-react";
+import { ShoppingCart, User, LogIn, LogOut } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
+import { useAuth } from "@/lib/auth-context";
 
 const LOGO =
   "https://assets.cdn.filesafe.space/2ztu8COPyUXvKrxfxzBR/media/67b8eca700fe9806e0dc23e1.png";
@@ -16,6 +17,7 @@ const NAV = [
 
 export function SiteHeader() {
   const { count } = useCart();
+  const { user, loading, ssoEnabled } = useAuth();
   return (
     <header className="sticky top-0 z-30 border-b border-navy-border bg-navy/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
@@ -37,6 +39,35 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          {/* SimpleRFID SSO login / logout */}
+          {!loading && ssoEnabled && (
+            <>
+              {user ? (
+                <div className="flex items-center gap-1">
+                  <span className="hidden max-w-[10rem] truncate text-sm font-medium text-white/90 sm:inline">
+                    {user.name}
+                  </span>
+                  <a
+                    href="/authentication/logout"
+                    className="flex h-10 items-center gap-1 rounded-lg px-2 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                    aria-label="Log out"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span className="hidden sm:inline">Log out</span>
+                  </a>
+                </div>
+              ) : (
+                <a
+                  href="/authentication/login"
+                  className="flex h-10 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-sm font-medium text-white transition-colors hover:bg-white/20"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span className="hidden sm:inline">Log in with SimpleRFID</span>
+                  <span className="sm:hidden">Log in</span>
+                </a>
+              )}
+            </>
+          )}
           <Link
             href="/account"
             className="flex h-10 w-10 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"

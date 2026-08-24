@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
+import { Minus, Plus, Trash2, ShoppingBag, Repeat } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
 import { useCatalog } from "@/lib/catalog-context";
 import { formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CartUpsell } from "@/components/cart-upsell";
+import { CADENCES } from "@/lib/subscription-cadences";
 
 export default function CartPage() {
-  const { items, setQty, remove, subtotalCents } = useCart();
+  const { items, setQty, remove, subtotalCents, cadence, setCadence, toggleSubscribe } =
+    useCart();
   const { getProduct } = useCatalog();
+  const anySubscribed = items.some((i) => i.subscribe);
 
   if (items.length === 0) {
     return (
@@ -61,6 +64,18 @@ export default function CartPage() {
                   <p className="text-sm text-ink-subtle">
                     {formatMoney(product.priceCents)} / {product.unit}
                   </p>
+                  {(product.category === "labels" ||
+                    product.category === "ribbons") && (
+                    <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.subscribe)}
+                        onChange={() => toggleSubscribe(item.productId)}
+                        className="h-3.5 w-3.5 accent-brand-600"
+                      />
+                      <Repeat className="h-3 w-3" /> Auto-ship on a subscription
+                    </label>
+                  )}
                 </div>
                 <div className="inline-flex items-center rounded-lg border border-slate-300">
                   <button
@@ -114,6 +129,34 @@ export default function CartPage() {
               <dd className="text-ink-subtle">Calculated at checkout</dd>
             </div>
           </dl>
+
+          {anySubscribed && (
+            <div className="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-sm font-medium text-brand-800">
+                  Auto-ship every:
+                </label>
+                <select
+                  value={cadence}
+                  onChange={(e) => setCadence(e.target.value)}
+                  className="rounded-lg border border-brand-200 bg-white px-2 py-1 text-sm outline-none"
+                >
+                  {CADENCES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="mt-2 text-xs text-brand-800/80">
+                All items you set to auto-ship share this one billing cycle for now.
+                After you order, you can change the cycle for any single item — or
+                cancel it — under <span className="font-medium">My Account →
+                Subscriptions</span>.
+              </p>
+            </div>
+          )}
+
           <Link href="/checkout" className="mt-5 block">
             <Button size="lg" className="w-full">
               Proceed to checkout

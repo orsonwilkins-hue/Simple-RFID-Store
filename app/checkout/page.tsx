@@ -47,24 +47,16 @@ function addressComplete(a: Address): boolean {
 }
 
 export default function CheckoutPage() {
-  const { items, subtotalCents, clear } = useCart();
+  const { items, subtotalCents, clear, cadence, setCadence, toggleSubscribe } =
+    useCart();
   const { getProduct } = useCatalog();
   const [loading, setLoading] = useState(false);
   // Payment-method TYPE (not card details) — chosen here so the 3% card fee can be
   // applied; the actual details are entered securely on Stripe's hosted page.
   const [method, setMethod] = useState<"ach" | "card">("ach");
-  // Cart items the customer chose to put on auto-ship, + the shared cadence.
-  const [subscribeIds, setSubscribeIds] = useState<Set<string>>(new Set());
-  const [cadence, setCadence] = useState("monthly");
-  const anySubscribed = subscribeIds.size > 0;
-  function toggleSubscribe(id: string) {
-    setSubscribeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  // Auto-ship selection lives on the cart (persists cart → checkout).
+  const subscribedIds = items.filter((i) => i.subscribe).map((i) => i.productId);
+  const anySubscribed = subscribedIds.length > 0;
 
   // ── Identity + shipping address ──────────────────────────────────────────
   // Interim identity: the customer gives their email, we look them up in Stripe
@@ -207,7 +199,7 @@ export default function CheckoutPage() {
           email: email.trim(),
           shipping: address,
           promoCode: promo?.valid ? promoInput : undefined,
-          subscribeProductIds: anySubscribed ? Array.from(subscribeIds) : undefined,
+          subscribeProductIds: anySubscribed ? subscribedIds : undefined,
           cadence: anySubscribed ? cadence : undefined,
         }),
       });
@@ -450,7 +442,7 @@ export default function CheckoutPage() {
               if (!product) return null;
               const canSubscribe =
                 product.category === "labels" || product.category === "ribbons";
-              const subscribed = subscribeIds.has(item.productId);
+              const subscribed = Boolean(item.subscribe);
               return (
                 <li key={item.productId} className="space-y-1">
                   <div className="flex justify-between gap-2">

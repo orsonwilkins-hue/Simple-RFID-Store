@@ -34,9 +34,24 @@ export interface CreateCheckoutInput {
   metadata?: Record<string, string>;
 }
 
+/** A recurring (subscription) checkout — e.g. labels on auto-ship. */
+export interface CreateSubscriptionInput {
+  productName: string;
+  unitAmountCents: number;
+  qty: number;
+  /** Billing cadence. "quarter" = every 3 months. */
+  interval: "month" | "quarter";
+  customerEmail?: string;
+  successUrl: string;
+  cancelUrl: string;
+  metadata?: Record<string, string>;
+}
+
 export interface PaymentProvider {
   readonly name: string;
   createCheckout(input: CreateCheckoutInput): Promise<CheckoutResult>;
+  /** Starts a recurring subscription checkout (auto-ship / recurring billing). */
+  createSubscriptionCheckout(input: CreateSubscriptionInput): Promise<CheckoutResult>;
 }
 
 /* ── Stubs below are intentionally thin; fleshed out in later phases ──────── */

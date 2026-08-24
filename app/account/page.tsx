@@ -7,7 +7,6 @@ import {
   Repeat,
   FileText,
   Users,
-  Phone,
   MapPin,
   Printer,
   AlertTriangle,
@@ -15,7 +14,6 @@ import {
   Repeat as RepeatIcon,
 } from "lucide-react";
 import { useEffect } from "react";
-import { SAAS_PLAN } from "@/lib/sample-data";
 import { useCatalog } from "@/lib/catalog-context";
 import { deriveUsualOrders } from "@/lib/demo";
 import { formatMoney, cn } from "@/lib/utils";
@@ -24,12 +22,6 @@ import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
 import { useOrders } from "@/lib/orders";
-import {
-  useSubscriptions,
-  toggleAutoRenew,
-  cancelSubscription,
-  ensureSeeded as ensureSubsSeeded,
-} from "@/lib/subscriptions";
 
 type Tab = "orders" | "equipment" | "subscriptions" | "invoices" | "team";
 
@@ -416,21 +408,79 @@ function OrdersTab() {
   );
 }
 
-function SubscriptionsTab() {
-  const { products, getProduct } = useCatalog();
-  const subs = useSubscriptions();
-  useEffect(() => {
-    ensureSubsSeeded(products);
-  }, [products]);
+interface ApiSubscription {
+  id: string;
+  productName: string;
+  unitAmountCents: number;
+  qty: number;
+  interval: string;
+  intervalCount: number;
+  currentPeriodEnd: number;
+  status: string;
+  cancelAtPeriodEnd: boolean;
+}
 
-  function cancelConsumable(id: string) {
+function SubscriptionsTab() {
+  const { ssoEnabled } = useAuth();
+  const [subs, setSubs] = useState<ApiSubscription[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [signedIn, setSignedIn] = useState(false);
+
+  function load() {
+    setLoading(true);
+    fetch("/api/subscriptions")
+      .then((r) => r.json())
+      .then((d) => {
+        setSubs(d.subscriptions ?? []);
+        setSignedIn(Boolean(d.signedIn));
+      })
+      .catch(() => setSubs([]))
+      .finally(() => setLoading(false));
+  }
+  useEffect(load, []);
+
+  async function cancel(id: string) {
     if (
-      confirm(
-        "Cancel this consumable subscription? Future auto-ships will stop. You can resubscribe anytime.",
+      !confirm(
+        "Cancel this subscription? It stays active until the end of the current billing period, then stops.",
       )
-    ) {
-      cancelSubscription(id);
-    }
+    )
+      return;
+    const res = await fetch("/api/subscriptions/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscriptionId: id }),
+    });
+    if (res.ok) load();
+    else alert("Could not cancel — please try again.");
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-ink-muted shadow-card">
+        Loading your subscriptions…
+      </div>
+    );
+  }
+
+  if (!signedIn) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-card">
+        <Repeat className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+        <p className="font-medium text-ink">Log in to see your subscriptions</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Your auto-ship subscriptions are tied to your SimpleRFID account.
+        </p>
+        {ssoEnabled && (
+          <a
+            href="/authentication/login"
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Log in with SimpleRFID
+          </a>
+        )}
+      </div>
+    );
   }
 
   if (subs.length === 0) {
@@ -449,13 +499,11 @@ function SubscriptionsTab() {
   return (
     <div className="space-y-4">
       {subs.map((sub) => {
-        const isSaas = sub.type === "saas";
-        const name = isSaas
-          ? SAAS_PLAN.name
-          : getProduct(sub.productId)?.name ?? sub.productId;
-        const priceCents = isSaas
-          ? SAAS_PLAN.priceCents
-          : (getProduct(sub.productId)?.priceCents ?? 0) * sub.qty;
+        const cadence =
+          sub.intervalCount > 1
+            ? `every ${sub.intervalCount} ${sub.interval}s`
+            : `/ ${sub.interval}`;
+        const nextBill = new Date(sub.currentPeriodEnd * 1000).toLocaleDateString();
         return (
           <div
             key={sub.id}
@@ -464,57 +512,24 @@ function SubscriptionsTab() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-ink">{name}</span>
-                  <Badge tone={isSaas ? "brand" : "green"}>
-                    {isSaas ? "Software" : "Consumable"}
-                  </Badge>
+                  <span className="font-semibold text-ink">{sub.productName}</span>
+                  <Badge tone="green">Auto-ship</Badge>
                 </div>
                 <p className="mt-1 text-sm text-ink-muted">
-                  {isSaas ? "" : `Qty ${sub.qty} · `}
-                  {formatMoney(priceCents)} / {sub.interval} · next bill{" "}
-                  {sub.nextBilling}
+                  Qty {sub.qty} · {formatMoney(sub.unitAmountCents * sub.qty)} {cadence}
+                  {" · "}
+                  {sub.cancelAtPeriodEnd ? "ends" : "next bill"} {nextBill}
                 </p>
               </div>
-              <div className="text-right">
-                {/* Auto-renew toggle */}
-                <label className="flex items-center justify-end gap-2 text-sm">
-                  <span className="text-ink-muted">Auto-renew</span>
-                  <button
-                    onClick={() => toggleAutoRenew(sub.id)}
-                    className={cn(
-                      "relative h-6 w-11 rounded-full transition-colors",
-                      sub.autoRenew ? "bg-brand-600" : "bg-slate-300",
-                    )}
-                    role="switch"
-                    aria-checked={sub.autoRenew}
-                  >
-                    <span
-                      className={cn(
-                        "absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform",
-                        sub.autoRenew ? "left-[1.375rem]" : "left-0.5",
-                      )}
-                    />
-                  </button>
-                </label>
-              </div>
             </div>
-
             <div className="mt-4 border-t border-slate-100 pt-3">
-              {isSaas ? (
-                <div className="flex items-center gap-2 text-sm text-ink-muted">
-                  <Phone className="h-4 w-4" />
-                  To cancel a software subscription, please{" "}
-                  <a
-                    href="tel:+18005550100"
-                    className="font-medium text-brand-700 hover:underline"
-                  >
-                    contact our team
-                  </a>
-                  .
-                </div>
+              {sub.cancelAtPeriodEnd ? (
+                <span className="text-sm font-medium text-amber-700">
+                  Cancels on {nextBill}
+                </span>
               ) : (
                 <button
-                  onClick={() => cancelConsumable(sub.id)}
+                  onClick={() => cancel(sub.id)}
                   className="text-sm font-medium text-red-600 hover:underline"
                 >
                   Cancel subscription
@@ -525,9 +540,8 @@ function SubscriptionsTab() {
         );
       })}
       <p className="text-xs text-ink-subtle">
-        Consumable subscriptions can be paused or cancelled here. Software /
-        location subscriptions require a quick call so we can help with your
-        account.
+        Subscriptions are billed automatically by Stripe. Cancel keeps the current
+        period, then stops future auto-ships.
       </p>
     </div>
   );

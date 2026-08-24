@@ -2,25 +2,51 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Repeat, ShoppingCart } from "lucide-react";
+import { Minus, Plus, Repeat, ShoppingCart, Loader2 } from "lucide-react";
 import type { Product } from "@/lib/sample-data";
 import { CATEGORY_LABELS } from "@/lib/sample-data";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
-import { addConsumableSubscription } from "@/lib/subscriptions";
+import { useAuth } from "@/lib/auth-context";
 
 export function ProductDetail({ product }: { product: Product }) {
   const { add } = useCart();
+  const { user } = useAuth();
   const router = useRouter();
   const [qty, setQty] = useState(1);
   const [subscribe, setSubscribe] = useState(false);
+  const [interval, setInterval] = useState<"month" | "quarter">("month");
+  const [subLoading, setSubLoading] = useState(false);
 
   function addToCart() {
     add(product.id, qty);
-    if (subscribe && product.subscribable) {
-      addConsumableSubscription(product.id, qty);
+  }
+
+  // Real recurring subscription via Stripe (auto-ship). Redirects to Stripe.
+  async function subscribeNow() {
+    setSubLoading(true);
+    try {
+      const res = await fetch("/api/checkout/subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: product.id,
+          qty,
+          interval,
+          email: user?.email,
+        }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error(data.error ?? "Could not start subscription");
+      }
+    } catch (err) {
+      alert(`Subscription error: ${(err as Error).message}`);
+      setSubLoading(false);
     }
   }
 
@@ -89,39 +115,79 @@ export function ProductDetail({ product }: { product: Product }) {
           </span>
         </div>
 
-        {/* Subscribe toggle (consumables only) */}
+        {/* Subscribe (consumables only) — real recurring billing via Stripe */}
         {product.subscribable && (
-          <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
-            <input
-              type="checkbox"
-              checked={subscribe}
-              onChange={(e) => setSubscribe(e.target.checked)}
-              className="h-4 w-4 accent-brand-600"
-            />
-            <span className="text-sm text-ink">
-              Subscribe & save the hassle — auto-ship monthly.{" "}
-              <span className="text-ink-subtle">
-                (You can cancel consumable subscriptions yourself anytime.)
+          <div className="mt-4 rounded-lg border border-slate-200 bg-white p-3">
+            <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={subscribe}
+                onChange={(e) => setSubscribe(e.target.checked)}
+                className="h-4 w-4 accent-brand-600"
+              />
+              <span className="text-sm text-ink">
+                Subscribe &amp; auto-ship — never run out.{" "}
+                <span className="text-ink-subtle">(Cancel anytime.)</span>
               </span>
-            </span>
-          </label>
+            </label>
+            {subscribe && (
+              <div className="mt-3 flex items-center gap-2 pl-7">
+                {(
+                  [
+                    { key: "month", label: "Monthly" },
+                    { key: "quarter", label: "Every 3 months" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => setInterval(opt.key)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                      interval === opt.key
+                        ? "border-brand-600 bg-brand-50 text-brand-700"
+                        : "border-slate-200 text-ink-muted hover:bg-slate-50",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button size="lg" onClick={addToCart}>
-            <ShoppingCart className="h-4 w-4" />{" "}
-            {subscribe ? "Subscribe & add to cart" : "Add to cart"}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={() => {
-              addToCart();
-              router.push("/cart");
-            }}
-          >
-            Buy now
-          </Button>
+          {subscribe ? (
+            <Button size="lg" onClick={subscribeNow} disabled={subLoading}>
+              {subLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Starting…
+                </>
+              ) : (
+                <>
+                  <Repeat className="h-4 w-4" /> Subscribe ·{" "}
+                  {formatMoney(product.priceCents * qty)}
+                  {interval === "quarter" ? " / 3 mo" : " / mo"}
+                </>
+              )}
+            </Button>
+          ) : (
+            <>
+              <Button size="lg" onClick={addToCart}>
+                <ShoppingCart className="h-4 w-4" /> Add to cart
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => {
+                  addToCart();
+                  router.push("/cart");
+                }}
+              >
+                Buy now
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

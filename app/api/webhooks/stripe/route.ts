@@ -168,12 +168,24 @@ export async function POST(req: Request) {
 
   switch (event.type) {
     case "checkout.session.completed": {
-      console.log("✅ checkout.session.completed", event.id);
+      const session = event.data.object as Stripe.Checkout.Session;
       try {
-        await pushOrderFromSession(event.data.object as Stripe.Checkout.Session);
+        if (session.mode === "subscription") {
+          // Recurring subscription (e.g. labels on auto-ship) — NOT a fulfillment
+          // order. Stripe is the system of record; log it (real management reads
+          // Stripe directly). Physical auto-ship shipments are handled per cycle.
+          const md = session.metadata ?? {};
+          console.log(
+            `🔁 new subscription: ${md.product_name ?? md.product_id ?? "consumable"} ` +
+              `×${md.qty ?? 1} / ${md.interval ?? "month"} — ${session.customer_details?.email ?? ""}`,
+          );
+        } else {
+          console.log("✅ checkout.session.completed", event.id);
+          await pushOrderFromSession(session);
+        }
       } catch (err) {
         // Don't fail the webhook (Stripe would retry); log for investigation.
-        console.error("[fulfillment] push error:", (err as Error).message);
+        console.error("[webhook] handler error:", (err as Error).message);
       }
       break;
     }

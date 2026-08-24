@@ -1,5 +1,6 @@
 import type {
   CreateCheckoutInput,
+  CreateSubscriptionInput,
   CheckoutResult,
   PaymentProvider,
 } from "../types";
@@ -17,5 +18,12 @@ export class MockPaymentProvider implements PaymentProvider {
       url: `${input.successUrl}${sep}mock=1&method=${input.metadata?.selected_method ?? "ach"}`,
       mock: true,
     };
+  }
+
+  async createSubscriptionCheckout(
+    input: CreateSubscriptionInput,
+  ): Promise<CheckoutResult> {
+    const sep = input.successUrl.includes("?") ? "&" : "?";
+    return { url: `${input.successUrl}${sep}mock=1&sub=1`, mock: true };
   }
 }

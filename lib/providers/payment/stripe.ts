@@ -2,6 +2,7 @@ import "server-only";
 import Stripe from "stripe";
 import type {
   CreateCheckoutInput,
+  CreateSubscriptionInput,
   CheckoutResult,
   PaymentProvider,
 } from "../types";
@@ -56,6 +57,39 @@ export class StripePaymentProvider implements PaymentProvider {
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
       metadata: input.metadata,
+    });
+    if (!session.url) throw new Error("Stripe did not return a checkout URL");
+    return { url: session.url, mock: false };
+  }
+
+  async createSubscriptionCheckout(
+    input: CreateSubscriptionInput,
+  ): Promise<CheckoutResult> {
+    // Recurring price built inline (like one-time price_data) so we don't need a
+    // pre-created recurring price per product. "quarter" = every 3 months.
+    const recurring: Stripe.Checkout.SessionCreateParams.LineItem.PriceData.Recurring =
+      input.interval === "quarter"
+        ? { interval: "month", interval_count: 3 }
+        : { interval: "month" };
+
+    const session = await this.stripe.checkout.sessions.create({
+      mode: "subscription",
+      line_items: [
+        {
+          quantity: input.qty,
+          price_data: {
+            currency: "usd",
+            unit_amount: input.unitAmountCents,
+            recurring,
+            product_data: { name: input.productName },
+          },
+        },
+      ],
+      customer_email: input.customerEmail || undefined,
+      success_url: input.successUrl,
+      cancel_url: input.cancelUrl,
+      metadata: input.metadata,
+      subscription_data: input.metadata ? { metadata: input.metadata } : undefined,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL");
     return { url: session.url, mock: false };

@@ -65,26 +65,21 @@ export class StripePaymentProvider implements PaymentProvider {
   async createSubscriptionCheckout(
     input: CreateSubscriptionInput,
   ): Promise<CheckoutResult> {
-    // Recurring price built inline (like one-time price_data) so we don't need a
-    // pre-created recurring price per product. "quarter" = every 3 months.
-    const recurring: Stripe.Checkout.SessionCreateParams.LineItem.PriceData.Recurring =
-      input.interval === "quarter"
-        ? { interval: "month", interval_count: 3 }
-        : { interval: "month" };
+    // Recurring price built inline (no pre-created price needed → any cadence).
+    // Tie it to the existing Stripe product when we have its id so subscriptions
+    // stay under the real catalog item; otherwise create an ad-hoc product by name.
+    const priceData: Stripe.Checkout.SessionCreateParams.LineItem.PriceData = {
+      currency: "usd",
+      unit_amount: input.unitAmountCents,
+      recurring: { interval: input.interval, interval_count: input.intervalCount },
+      ...(input.stripeProductId
+        ? { product: input.stripeProductId }
+        : { product_data: { name: input.productName } }),
+    };
 
     const session = await this.stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items: [
-        {
-          quantity: input.qty,
-          price_data: {
-            currency: "usd",
-            unit_amount: input.unitAmountCents,
-            recurring,
-            product_data: { name: input.productName },
-          },
-        },
-      ],
+      line_items: [{ quantity: input.qty, price_data: priceData }],
       customer_email: input.customerEmail || undefined,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,

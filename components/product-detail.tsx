@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
+import { CADENCES, cadenceByKey } from "@/lib/subscription-cadences";
 
 export function ProductDetail({ product }: { product: Product }) {
   const { add } = useCart();
@@ -17,7 +18,7 @@ export function ProductDetail({ product }: { product: Product }) {
   const router = useRouter();
   const [qty, setQty] = useState(1);
   const [subscribe, setSubscribe] = useState(false);
-  const [interval, setInterval] = useState<"month" | "quarter">("month");
+  const [cadence, setCadence] = useState("monthly");
   const [subLoading, setSubLoading] = useState(false);
 
   function addToCart() {
@@ -34,7 +35,7 @@ export function ProductDetail({ product }: { product: Product }) {
         body: JSON.stringify({
           productId: product.id,
           qty,
-          interval,
+          cadence,
           email: user?.email,
         }),
       });
@@ -131,26 +132,19 @@ export function ProductDetail({ product }: { product: Product }) {
               </span>
             </label>
             {subscribe && (
-              <div className="mt-3 flex items-center gap-2 pl-7">
-                {(
-                  [
-                    { key: "month", label: "Monthly" },
-                    { key: "quarter", label: "Every 3 months" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => setInterval(opt.key)}
-                    className={cn(
-                      "rounded-lg border px-3 py-1.5 text-sm transition-colors",
-                      interval === opt.key
-                        ? "border-brand-600 bg-brand-50 text-brand-700"
-                        : "border-slate-200 text-ink-muted hover:bg-slate-50",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="mt-3 flex flex-wrap items-center gap-2 pl-7">
+                <label className="text-sm text-ink-muted">Deliver &amp; bill:</label>
+                <select
+                  value={cadence}
+                  onChange={(e) => setCadence(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
+                >
+                  {CADENCES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
           </div>
@@ -166,8 +160,8 @@ export function ProductDetail({ product }: { product: Product }) {
               ) : (
                 <>
                   <Repeat className="h-4 w-4" /> Subscribe ·{" "}
-                  {formatMoney(product.priceCents * qty)}
-                  {interval === "quarter" ? " / 3 mo" : " / mo"}
+                  {formatMoney(product.priceCents * qty)} ·{" "}
+                  {cadenceByKey(cadence).label.toLowerCase()}
                 </>
               )}
             </Button>

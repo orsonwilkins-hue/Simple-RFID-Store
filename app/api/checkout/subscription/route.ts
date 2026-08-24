@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { serverConfig } from "@/lib/config";
 import { getPaymentProvider } from "@/lib/providers";
 import { getCatalogProduct } from "@/lib/catalog";
+import { cadenceByKey } from "@/lib/subscription-cadences";
 
 export const runtime = "nodejs";
 
 interface Body {
   productId: string;
   qty?: number;
-  interval?: "month" | "quarter";
+  /** A cadence key from lib/subscription-cadences (e.g. "monthly", "quarterly"). */
+  cadence?: string;
   email?: string;
 }
 
@@ -38,16 +40,18 @@ export async function POST(req: Request) {
   }
 
   const qty = Math.max(1, Math.min(999, Math.floor(body.qty ?? 1)));
-  const interval = body.interval === "quarter" ? "quarter" : "month";
+  const cadence = cadenceByKey(body.cadence); // validated server-side
   const baseUrl = serverConfig.app.baseUrl;
 
   try {
     const provider = getPaymentProvider();
     const result = await provider.createSubscriptionCheckout({
       productName: product.name,
+      stripeProductId: product.stripeProductId,
       unitAmountCents: product.priceCents,
       qty,
-      interval,
+      interval: cadence.interval,
+      intervalCount: cadence.intervalCount,
       customerEmail: (body.email ?? "").trim() || undefined,
       successUrl: `${baseUrl}/order/success?sub=1&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/products/${product.id}`,
@@ -55,7 +59,8 @@ export async function POST(req: Request) {
         kind: "subscription",
         product_id: product.id,
         product_name: product.name.slice(0, 200),
-        interval,
+        cadence: cadence.key,
+        cadence_label: cadence.label,
         qty: String(qty),
       },
     });

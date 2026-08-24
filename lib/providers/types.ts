@@ -34,13 +34,16 @@ export interface CreateCheckoutInput {
   metadata?: Record<string, string>;
 }
 
-/** A recurring (subscription) checkout — e.g. labels on auto-ship. */
+/** A recurring (subscription) checkout — e.g. labels on auto-ship. Any cadence is
+ * supported by combining a base unit with a count (e.g. month×3 = quarterly). */
 export interface CreateSubscriptionInput {
   productName: string;
+  /** Existing Stripe product id — keeps the subscription tied to the real catalog item. */
+  stripeProductId?: string;
   unitAmountCents: number;
   qty: number;
-  /** Billing cadence. "quarter" = every 3 months. */
-  interval: "month" | "quarter";
+  interval: "day" | "week" | "month" | "year";
+  intervalCount: number;
   customerEmail?: string;
   successUrl: string;
   cancelUrl: string;

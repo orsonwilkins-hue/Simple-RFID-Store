@@ -18,6 +18,7 @@ import { addOrder } from "@/lib/orders";
 import { formatMoney, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { ShippingRate } from "@/lib/providers/types";
+import { CADENCES, cadenceByKey } from "@/lib/subscription-cadences";
 
 const CARD_SURCHARGE_RATE = 0.03;
 
@@ -52,6 +53,18 @@ export default function CheckoutPage() {
   // Payment-method TYPE (not card details) — chosen here so the 3% card fee can be
   // applied; the actual details are entered securely on Stripe's hosted page.
   const [method, setMethod] = useState<"ach" | "card">("ach");
+  // Cart items the customer chose to put on auto-ship, + the shared cadence.
+  const [subscribeIds, setSubscribeIds] = useState<Set<string>>(new Set());
+  const [cadence, setCadence] = useState("monthly");
+  const anySubscribed = subscribeIds.size > 0;
+  function toggleSubscribe(id: string) {
+    setSubscribeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   // ── Identity + shipping address ──────────────────────────────────────────
   // Interim identity: the customer gives their email, we look them up in Stripe
@@ -194,6 +207,8 @@ export default function CheckoutPage() {
           email: email.trim(),
           shipping: address,
           promoCode: promo?.valid ? promoInput : undefined,
+          subscribeProductIds: anySubscribed ? Array.from(subscribeIds) : undefined,
+          cadence: anySubscribed ? cadence : undefined,
         }),
       });
       const data = await res.json();
@@ -433,18 +448,62 @@ export default function CheckoutPage() {
             {items.map((item) => {
               const product = getProduct(item.productId);
               if (!product) return null;
+              const canSubscribe =
+                product.category === "labels" || product.category === "ribbons";
+              const subscribed = subscribeIds.has(item.productId);
               return (
-                <li key={item.productId} className="flex justify-between gap-2">
-                  <span className="text-ink-muted">
-                    {product.name} × {item.qty}
-                  </span>
-                  <span className="font-medium text-ink">
-                    {formatMoney(product.priceCents * item.qty)}
-                  </span>
+                <li key={item.productId} className="space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-muted">
+                      {product.name} × {item.qty}
+                    </span>
+                    <span className="font-medium text-ink">
+                      {formatMoney(product.priceCents * item.qty)}
+                    </span>
+                  </div>
+                  {canSubscribe && (
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-subtle">
+                      <input
+                        type="checkbox"
+                        checked={subscribed}
+                        onChange={() => toggleSubscribe(item.productId)}
+                        className="h-3.5 w-3.5 accent-brand-600"
+                      />
+                      Auto-ship this on a subscription
+                    </label>
+                  )}
                 </li>
               );
             })}
           </ul>
+
+          {/* Subscription cadence + the "one cycle now, change later" explainer */}
+          {anySubscribed && (
+            <div className="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-sm font-medium text-brand-800">
+                  Auto-ship every:
+                </label>
+                <select
+                  value={cadence}
+                  onChange={(e) => setCadence(e.target.value)}
+                  className="rounded-lg border border-brand-200 bg-white px-2 py-1 text-sm outline-none"
+                >
+                  {CADENCES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="mt-2 text-xs text-brand-800/80">
+                To keep checkout simple, all items you subscribe to now share this one
+                billing cycle. After you order, you can change the cycle for any single
+                item — or cancel it — under{" "}
+                <span className="font-medium">My Account → Subscriptions</span>.
+              </p>
+            </div>
+          )}
 
           {/* Promo code */}
           <div className="mt-4 flex gap-2">
@@ -513,6 +572,8 @@ export default function CheckoutPage() {
               </>
             ) : !addressConfirmed ? (
               <>Add a shipping address</>
+            ) : anySubscribed ? (
+              <>Subscribe &amp; pay {formatMoney(totalCents)}</>
             ) : (
               <>Pay {formatMoney(totalCents)}</>
             )}

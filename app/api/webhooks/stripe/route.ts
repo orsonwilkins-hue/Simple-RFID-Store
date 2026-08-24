@@ -171,14 +171,16 @@ export async function POST(req: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       try {
         if (session.mode === "subscription") {
-          // Recurring subscription (e.g. labels on auto-ship) — NOT a fulfillment
-          // order. Stripe is the system of record; log it (real management reads
-          // Stripe directly). Physical auto-ship shipments are handled per cycle.
+          // Recurring subscription — Stripe is the billing system of record.
           const md = session.metadata ?? {};
           console.log(
-            `🔁 new subscription: ${md.product_name ?? md.product_id ?? "consumable"} ` +
-              `×${md.qty ?? 1} / ${md.interval ?? "month"} — ${session.customer_details?.email ?? ""}`,
+            `🔁 new subscription (${md.cadence_label ?? md.cadence ?? "recurring"}) — ` +
+              `${session.customer_details?.email ?? ""}`,
           );
+          // If the cart carried shippable items (address collected at checkout), the
+          // FIRST shipment still needs fulfilling now. Later cycles are a follow-up
+          // (invoice.paid → push a shipment per cycle).
+          if (md.items) await pushOrderFromSession(session);
         } else {
           console.log("✅ checkout.session.completed", event.id);
           await pushOrderFromSession(session);

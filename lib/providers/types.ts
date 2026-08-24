@@ -50,11 +50,41 @@ export interface CreateSubscriptionInput {
   metadata?: Record<string, string>;
 }
 
+/** One recurring line in a mixed cart-subscription checkout. */
+export interface CartSubscriptionLine {
+  productName: string;
+  stripeProductId?: string;
+  unitAmountCents: number;
+  qty: number;
+}
+
+/**
+ * A single checkout that mixes recurring (subscribed) items with one-time items
+ * (non-subscribed goods + shipping + fees). All recurring items share one cadence
+ * (a Stripe constraint); one-time items are billed on the first invoice.
+ */
+export interface CreateCartSubscriptionInput {
+  recurringLines: CartSubscriptionLine[];
+  oneTimeLines: { name: string; unitAmountCents: number; qty: number }[];
+  interval: "day" | "week" | "month" | "year";
+  intervalCount: number;
+  discountCents?: number;
+  discountLabel?: string;
+  customerEmail?: string;
+  successUrl: string;
+  cancelUrl: string;
+  metadata?: Record<string, string>;
+}
+
 export interface PaymentProvider {
   readonly name: string;
   createCheckout(input: CreateCheckoutInput): Promise<CheckoutResult>;
-  /** Starts a recurring subscription checkout (auto-ship / recurring billing). */
+  /** Starts a recurring subscription checkout (single product auto-ship). */
   createSubscriptionCheckout(input: CreateSubscriptionInput): Promise<CheckoutResult>;
+  /** Mixed cart: some items subscribed (one shared cadence) + one-time items. */
+  createCartSubscriptionCheckout(
+    input: CreateCartSubscriptionInput,
+  ): Promise<CheckoutResult>;
 }
 
 /* ── Stubs below are intentionally thin; fleshed out in later phases ──────── */

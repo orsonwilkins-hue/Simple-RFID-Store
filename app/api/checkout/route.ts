@@ -3,6 +3,7 @@ import { serverConfig } from "@/lib/config";
 import { getPaymentProvider } from "@/lib/providers";
 import { getCatalogProduct } from "@/lib/catalog";
 import { validatePromo } from "@/lib/promo";
+import { cadenceByKey } from "@/lib/subscription-cadences";
 import type { PaymentMethod } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
@@ -14,6 +15,10 @@ interface CheckoutBody {
   shippingRate?: { rateId?: string; carrier?: string; service?: string };
   promoCode?: string;
   email?: string;
+  /** Cart items (by product id) the customer chose to put on subscription. */
+  subscribeProductIds?: string[];
+  /** Shared billing cadence for all subscribed items (a Stripe constraint). */
+  cadence?: string;
   shipping?: {
     name?: string;
     street1?: string;
@@ -44,20 +49,43 @@ export async function POST(req: Request) {
 
   // SECURITY: never trust client-sent prices. Recompute everything server-side
   // from our own catalog. Client values are display-only.
+  const subscribeIds = new Set(
+    Array.isArray(body.subscribeProductIds) ? body.subscribeProductIds : [],
+  );
   let subtotalCents = 0;
-  const lines: { name: string; unitAmountCents: number; qty: number }[] = [];
   // Compact [productId, qty] pairs carried in session metadata so the webhook can
-  // rebuild the order (with Stripe ids + fulfillment buckets) and push to fulfillment.
+  // rebuild the FIRST shipment (with Stripe ids + fulfillment buckets) and push it.
   const pairs: [string, number][] = [];
+  // Non-subscribed goods (one-time) vs subscribed goods (recurring).
+  const oneTimeGoods: { name: string; unitAmountCents: number; qty: number }[] = [];
+  const recurringGoods: {
+    productName: string;
+    stripeProductId?: string;
+    unitAmountCents: number;
+    qty: number;
+  }[] = [];
   for (const item of items) {
     const product = await getCatalogProduct(item.productId);
     if (!product) continue;
     const qty = Math.max(1, Math.min(999, Math.floor(item.qty)));
     subtotalCents += product.priceCents * qty;
-    lines.push({ name: product.name, unitAmountCents: product.priceCents, qty });
     pairs.push([item.productId, qty]);
+    // Only consumables can be subscribed.
+    const isSub =
+      subscribeIds.has(item.productId) &&
+      (product.category === "labels" || product.category === "ribbons");
+    if (isSub) {
+      recurringGoods.push({
+        productName: product.name,
+        stripeProductId: product.stripeProductId,
+        unitAmountCents: product.priceCents,
+        qty,
+      });
+    } else {
+      oneTimeGoods.push({ name: product.name, unitAmountCents: product.priceCents, qty });
+    }
   }
-  if (lines.length === 0) {
+  if (pairs.length === 0) {
     return NextResponse.json({ error: "No valid items" }, { status: 400 });
   }
 
@@ -81,11 +109,6 @@ export async function POST(req: Request) {
     typeof body.shippingCents === "number" && body.shippingCents >= 0
       ? Math.min(Math.round(body.shippingCents), MAX_SHIPPING_CENTS)
       : FALLBACK_SHIPPING_CENTS;
-  lines.push({
-    name: "Shipping",
-    unitAmountCents: shippingCents,
-    qty: 1,
-  });
 
   // Payment-method TYPE chosen on our page (not the card details). Card carries a
   // 3% processing fee; ACH/bank does not. Recompute server-side, never trust client.
@@ -102,8 +125,13 @@ export async function POST(req: Request) {
   );
   const surchargeCents =
     method === "card" ? Math.round(discountedSubtotal * CARD_SURCHARGE_RATE) : 0;
+
+  // One-time lines = non-subscribed goods + shipping + card fee (billed once; on a
+  // subscription order these ride the first invoice).
+  const oneTimeLines = [...oneTimeGoods];
+  oneTimeLines.push({ name: "Shipping", unitAmountCents: shippingCents, qty: 1 });
   if (surchargeCents > 0) {
-    lines.push({
+    oneTimeLines.push({
       name: "Credit card processing fee (3%)",
       unitAmountCents: surchargeCents,
       qty: 1,
@@ -131,30 +159,54 @@ export async function POST(req: Request) {
     ship_service: (body.shippingRate?.service ?? "").slice(0, 100),
   };
 
+  const commonMetadata: Record<string, string> = {
+    selected_method: method,
+    storefront_order_id: storefrontOrderId,
+    items: itemsJson,
+    shipping_cents: String(shippingCents),
+    ...shippingMeta,
+  };
+  const discountCents = promo.valid ? promo.discountCents : 0;
+  const isSubscriptionOrder = recurringGoods.length > 0;
+
   try {
     const provider = getPaymentProvider();
-    const result = await provider.createCheckout({
-      lines,
-      method,
-      discountCents: promo.valid ? promo.discountCents : 0,
-      discountLabel: promo.label,
-      customerEmail: email || undefined,
-      successUrl: `${baseUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${baseUrl}/checkout`,
-      metadata: {
-        selected_method: method,
-        storefront_order_id: storefrontOrderId,
-        items: itemsJson,
-        shipping_cents: String(shippingCents),
-        ...shippingMeta,
-      },
-    });
-    // For real Stripe we append the session id template so success can read it.
-    const url =
-      provider.name === "stripe"
-        ? `${result.url}`
-        : result.url;
-    return NextResponse.json({ url, mock: result.mock });
+    let result;
+    if (isSubscriptionOrder) {
+      // Mixed cart: subscribed items recur (one shared cadence); everything else +
+      // shipping + fee bills on the first invoice. The first shipment is still
+      // fulfilled via the webhook (metadata carries all items).
+      const cadence = cadenceByKey(body.cadence);
+      result = await provider.createCartSubscriptionCheckout({
+        recurringLines: recurringGoods,
+        oneTimeLines,
+        interval: cadence.interval,
+        intervalCount: cadence.intervalCount,
+        discountCents,
+        discountLabel: promo.label,
+        customerEmail: email || undefined,
+        successUrl: `${baseUrl}/order/success?sub=1&session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/checkout`,
+        metadata: {
+          ...commonMetadata,
+          is_subscription: "1",
+          cadence: cadence.key,
+          cadence_label: cadence.label,
+        },
+      });
+    } else {
+      result = await provider.createCheckout({
+        lines: oneTimeLines,
+        method,
+        discountCents,
+        discountLabel: promo.label,
+        customerEmail: email || undefined,
+        successUrl: `${baseUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/checkout`,
+        metadata: commonMetadata,
+      });
+    }
+    return NextResponse.json({ url: result.url, mock: result.mock });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });
   }

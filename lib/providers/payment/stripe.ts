@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import type {
   CreateCheckoutInput,
   CreateSubscriptionInput,
+  CreateCartSubscriptionInput,
   CheckoutResult,
   PaymentProvider,
 } from "../types";
@@ -80,6 +81,59 @@ export class StripePaymentProvider implements PaymentProvider {
     const session = await this.stripe.checkout.sessions.create({
       mode: "subscription",
       line_items: [{ quantity: input.qty, price_data: priceData }],
+      customer_email: input.customerEmail || undefined,
+      success_url: input.successUrl,
+      cancel_url: input.cancelUrl,
+      metadata: input.metadata,
+      subscription_data: input.metadata ? { metadata: input.metadata } : undefined,
+    });
+    if (!session.url) throw new Error("Stripe did not return a checkout URL");
+    return { url: session.url, mock: false };
+  }
+
+  async createCartSubscriptionCheckout(
+    input: CreateCartSubscriptionInput,
+  ): Promise<CheckoutResult> {
+    let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+    if (input.discountCents && input.discountCents > 0) {
+      const coupon = await this.stripe.coupons.create({
+        amount_off: input.discountCents,
+        currency: "usd",
+        duration: "once",
+        name: input.discountLabel ?? "Discount",
+      });
+      discounts = [{ coupon: coupon.id }];
+    }
+
+    const recurring = { interval: input.interval, interval_count: input.intervalCount };
+    const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = [
+      // Recurring (subscribed) items — billed every cycle.
+      ...input.recurringLines.map((l) => ({
+        quantity: l.qty,
+        price_data: {
+          currency: "usd",
+          unit_amount: l.unitAmountCents,
+          recurring,
+          ...(l.stripeProductId
+            ? { product: l.stripeProductId }
+            : { product_data: { name: l.productName } }),
+        },
+      })),
+      // One-time items (non-subscribed goods, shipping, fees) — first invoice only.
+      ...input.oneTimeLines.map((l) => ({
+        quantity: l.qty,
+        price_data: {
+          currency: "usd",
+          unit_amount: l.unitAmountCents,
+          product_data: { name: l.name },
+        },
+      })),
+    ];
+
+    const session = await this.stripe.checkout.sessions.create({
+      mode: "subscription",
+      line_items,
+      discounts,
       customer_email: input.customerEmail || undefined,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,

@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
 import { useOrders } from "@/lib/orders";
+import { CADENCES } from "@/lib/subscription-cadences";
 
 type Tab = "orders" | "equipment" | "subscriptions" | "invoices" | "team";
 
@@ -455,6 +456,16 @@ function SubscriptionsTab() {
     else alert("Could not cancel — please try again.");
   }
 
+  async function changeCadence(id: string, cadence: string) {
+    const res = await fetch("/api/subscriptions/change-cadence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscriptionId: id, cadence }),
+    });
+    if (res.ok) load();
+    else alert("Could not change the billing cycle — please try again.");
+  }
+
   if (loading) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-ink-muted shadow-card">
@@ -522,18 +533,40 @@ function SubscriptionsTab() {
                 </p>
               </div>
             </div>
-            <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
               {sub.cancelAtPeriodEnd ? (
                 <span className="text-sm font-medium text-amber-700">
                   Cancels on {nextBill}
                 </span>
               ) : (
-                <button
-                  onClick={() => cancel(sub.id)}
-                  className="text-sm font-medium text-red-600 hover:underline"
-                >
-                  Cancel subscription
-                </button>
+                <>
+                  <label className="flex items-center gap-2 text-sm text-ink-muted">
+                    Billing cycle:
+                    <select
+                      value={
+                        CADENCES.find(
+                          (c) =>
+                            c.interval === sub.interval &&
+                            c.intervalCount === sub.intervalCount,
+                        )?.key ?? ""
+                      }
+                      onChange={(e) => changeCadence(sub.id, e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm outline-none focus:border-brand-600"
+                    >
+                      {CADENCES.map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    onClick={() => cancel(sub.id)}
+                    className="text-sm font-medium text-red-600 hover:underline"
+                  >
+                    Cancel subscription
+                  </button>
+                </>
               )}
             </div>
           </div>

@@ -7,7 +7,8 @@ import { useCatalog } from "@/lib/catalog-context";
 import { formatMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-/** "Frequently bought together" cross-sell based on what's in the cart. */
+/** Cross-sell suggestions based on the categories in the cart (real catalog
+ *  products — a compatibility suggestion, not a claim about purchase history). */
 export function CartUpsell() {
   const { items, add } = useCart();
   const { products } = useCatalog();
@@ -16,7 +17,7 @@ export function CartUpsell() {
 
   return (
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-      <h2 className="mb-3 font-semibold text-ink">Frequently bought together</h2>
+      <h2 className="mb-3 font-semibold text-ink">You may also need</h2>
       <ul className="space-y-3">
         {recs.map((product) => (
           <li key={product.id} className="flex items-center gap-3">

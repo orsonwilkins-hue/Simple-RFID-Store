@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SAAS_PLAN, type Subscription, type Product } from "./sample-data";
+import { type Subscription, type Product } from "./sample-data";
 
 /**
  * Prototype subscriptions store (browser localStorage).
@@ -34,42 +34,13 @@ function write(subs: Subscription[]) {
 let _seeded = false;
 
 /**
- * Seed demo subscriptions from REAL catalog consumables (plus one SaaS plan) so
- * the Subscriptions tab isn't empty on first load. No-op once subs exist or once
- * seeded this session.
+ * Previously seeded demo subscriptions so the tab wasn't empty. DISABLED — we no
+ * longer fabricate subscriptions; the tab shows only REAL subscriptions the user
+ * creates (via a product's Subscribe toggle). Real recurring billing lands with the
+ * database + Stripe subscriptions milestone.
  */
-export function ensureSeeded(products: Product[]) {
-  if (_seeded || products.length === 0) return;
-  if (read().length > 0) {
-    _seeded = true;
-    return;
-  }
-  const consumables = products.filter(
-    (p) => p.category === "labels" || p.category === "ribbons",
-  );
-  if (consumables.length === 0) return;
-  const seed: Subscription[] = [
-    {
-      id: "sub-cons-1",
-      productId: consumables[0].id,
-      qty: 6,
-      interval: "monthly",
-      nextBilling: "2026-07-01",
-      type: "consumable",
-      autoRenew: true,
-    },
-    {
-      id: "sub-saas-1",
-      productId: SAAS_PLAN.id,
-      qty: 1,
-      interval: "monthly",
-      nextBilling: "2026-07-01",
-      type: "saas",
-      autoRenew: true,
-    },
-  ];
-  _seeded = true;
-  write(seed);
+export function ensureSeeded(_products: Product[]) {
+  _seeded = true; // intentionally no fake seed data
 }
 
 function nextMonthDate(): string {

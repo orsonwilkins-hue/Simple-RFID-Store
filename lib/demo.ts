@@ -9,6 +9,15 @@
  */
 import type { Product } from "./sample-data";
 
+/**
+ * Master switch for FABRICATED demo content (fake usage %, fake past orders, fake
+ * bundle savings). OFF so the store never presents invented data as real. Flip to
+ * true only for a design demo. These become real once we have order history +
+ * SimpleRFID print telemetry (Postgres milestone). Note: cross-sell recommendations
+ * (recommendForCart) are NOT gated — they use real catalog products, not fake data.
+ */
+const SAMPLE_DATA_ENABLED = false;
+
 const consumables = (products: Product[]) =>
   products.filter((p) => p.category === "labels" || p.category === "ribbons");
 
@@ -20,6 +29,7 @@ export interface RunningLowItem {
 
 /** A couple of consumables shown as "running low" (synthetic usage figures). */
 export function deriveRunningLow(products: Product[]): RunningLowItem[] {
+  if (!SAMPLE_DATA_ENABLED) return []; // no fake "running low" until real usage data
   const picks = consumables(products).slice(0, 2);
   const figures = [
     { percentRemaining: 14, daysLeft: 6 },
@@ -39,6 +49,7 @@ export interface UsualOrder {
 
 /** "Your usual orders" — derived from real consumables for one-click reorder. */
 export function deriveUsualOrders(products: Product[]): UsualOrder[] {
+  if (!SAMPLE_DATA_ENABLED) return []; // no fake order history until it's persisted
   const cons = consumables(products);
   if (cons.length === 0) return [];
   const a = cons[0];
@@ -77,6 +88,7 @@ export interface DemoBundle {
 
 /** Build bundles from real products: a hardware starter kit + a media refill. */
 export function deriveBundles(products: Product[]): DemoBundle[] {
+  if (!SAMPLE_DATA_ENABLED) return []; // no invented bundle savings until real pricing
   const cons = consumables(products);
   const labels = products.filter((p) => p.category === "labels");
   const ribbons = products.filter((p) => p.category === "ribbons");
